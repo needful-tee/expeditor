@@ -8,7 +8,9 @@
 [![Codecov](https://codecov.io/gh/needful-tee/expeditor/graph/badge.svg?token=bwuHvZSWkc)](https://codecov.io/gh/needful-tee/expeditor)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17541/badge)](https://www.bestpractices.dev/projects/17541)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/needful-tee/expeditor/badge)](https://scorecard.dev/viewer/?uri=github.com/needful-tee/expeditor)
+<!-- Uncomment after the first release:
 [![SLSA 3](https://slsa.dev/images/gh-badge-level3.svg)](https://slsa.dev)
+-->
 
 Expeditor (`expo`) unifies your Source Code Management (SCM), instant messaging, and AI platforms to accelerate code reviews and shorten time-to-merge.
 
@@ -34,6 +36,6 @@ About the name: _In restaurants, an expeditor (commonly called "expo") organizes
 
 Not every PR warrants a dedicated war room or belongs in a noisy firehose. Expeditor adjusts PR communication based on risk, volume, and participant type:
 
-- **Focused PR Channels (Low-Volume / High-Risk):** Complex features, architectural changes, and sensitive code paths get a dedicated, ephemeral channel with full 2-way thread syncing, reviewer membership management, and live status bookmarks. Active PR channels are grouped chronologically in your sidebar.
+- **Focused PR Channels (Low-Volume / High-Risk):** Complex features, architectural changes, and sensitive code paths get a dedicated, ephemeral channel with full two-way thread syncing, reviewer membership management, and live status bookmarks. Active PR channels are grouped chronologically in your sidebar.
 - **Aggregate Feeds & Triage Digests (High-Volume / Low-Risk):** Routine updates and high-throughput PRs are routed into aggregate channels or personalized triage feeds for fast turnaround without sidebar clutter.
 - **Dynamic Escalation & Deprioritization:** Low-risk or AI-driven PRs can escalate into a dedicated channel if they hit an unresolved snag or need human intervention. Conversely, channel members can vote to archive a dedicated channel and continue to track its PR as part of an aggregate feed.

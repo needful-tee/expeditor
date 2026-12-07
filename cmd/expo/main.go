@@ -3,8 +3,10 @@ package main
 
 import (
 	"fmt"
+
+	"needful-t.ee/expeditor/pkg/dummy"
 )
 
 func main() {
-	fmt.Println("Hello, Expeditor!")
+	fmt.Println(dummy.Hello())
 }
