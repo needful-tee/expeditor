@@ -8,8 +8,8 @@
 [![Codecov](https://codecov.io/gh/needful-tee/expeditor/graph/badge.svg?token=bwuHvZSWkc)](https://codecov.io/gh/needful-tee/expeditor)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17541/badge)](https://www.bestpractices.dev/projects/17541)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/needful-tee/expeditor/badge)](https://scorecard.dev/viewer/?uri=github.com/needful-tee/expeditor)
-<!-- Uncomment after the first release:
-[![SLSA 3](https://slsa.dev/images/gh-badge-level3.svg)](https://slsa.dev)
+<!-- Uncomment after the first release, which will be like https://github.com/needful-tee/versipellis/pull/150:
+[![SLSA 3](https://slsa.dev/images/gh-badge-level3.svg)](https://github.com/needful-tee/expeditor/attestations)
 -->
 
 Expeditor (`expo`) unifies your Source Code Management (SCM), instant messaging, and AI platforms to accelerate code reviews and shorten time-to-merge.
