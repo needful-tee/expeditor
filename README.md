@@ -1,3 +1,5 @@
+![Code Review Expeditor](./images/banner.jpg)
+
 # Code Review Expeditor
 
 <!-- Waiting for Google Gemini to index this repo, so the link won't lead to a 404.
@@ -39,3 +41,11 @@ Not every PR warrants a dedicated war room or belongs in a noisy firehose. Exped
 - **Focused PR Channels (Low-Volume / High-Risk):** Complex features, architectural changes, and sensitive code paths get a dedicated, ephemeral channel with full two-way thread syncing, reviewer membership management, and live status bookmarks. Active PR channels are grouped chronologically in your sidebar.
 - **Aggregate Feeds & Triage Digests (High-Volume / Low-Risk):** Routine updates and high-throughput PRs are routed into aggregate channels or personalized triage feeds for fast turnaround without sidebar clutter.
 - **Dynamic Escalation & Deprioritization:** Low-risk or AI-driven PRs can escalate into a dedicated channel if they hit an unresolved snag or need human intervention. Conversely, channel members can vote to archive a dedicated channel and continue to track its PR as part of an aggregate feed.
+
+## Built for Human + AI Collaboration
+
+Expeditor treats AI agents as first-class participants in the pull request lifecycle while protecting human attention:
+
+- **AI-Generated PRs (Human-in-the-Loop):** Track PRs opened by autonomous coding agents, suppress premature pings while CI and automated checks settle, and notify other human reviewers only if/when the PR requires and is ready for approval.
+- **AI Code Reviewers:** Mirror actionable findings from AI review tools directly into the relevant chat thread with deep links and code formatting - filtering out redundant bot chatter across pushes.
+- **Silent Agent Awareness:** Because AI agents react automatically to repository events, `expo` tracks their actions in the review state machine without wasting notifications on bots.
