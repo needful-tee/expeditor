@@ -8,7 +8,7 @@ linters:
     - ineffassign
     - staticcheck
     - unused
-  
+
     # Autofix
     - copyloopvar
     - dupword
@@ -47,7 +47,7 @@ linters:
     - inamedparam
     - nosprintfhostport
     - testableexamples
-  
+
     # Slow
     - asasalint
     - bodyclose
@@ -99,7 +99,6 @@ linters:
       check-type-assertions: true
       # exclude-functions:
       #   - encoding/json/v2.Marshal
-      #   - encoding/json/v2.Unmarshal
     errchkjson:
       check-error-free-encoding: true
     goconst:
@@ -119,6 +118,7 @@ linters:
       scope: all
       capital: true
       exclude:
+        - "^BUG:"
         - "^FIXME:"
         - "^TODO:"
     govet:
