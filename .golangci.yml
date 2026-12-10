@@ -8,7 +8,7 @@ linters:
     - ineffassign
     - staticcheck
     - unused
-  
+
     # Autofix
     - copyloopvar
     - dupword
@@ -47,7 +47,7 @@ linters:
     - inamedparam
     - nosprintfhostport
     - testableexamples
-  
+
     # Slow
     - asasalint
     - bodyclose
@@ -97,9 +97,6 @@ linters:
       forbid-mutex: true
     errcheck:
       check-type-assertions: true
-      # exclude-functions:
-      #   - encoding/json/v2.Marshal
-      #   - encoding/json/v2.Unmarshal
     errchkjson:
       check-error-free-encoding: true
     goconst:
@@ -118,9 +115,6 @@ linters:
     godot:
       scope: all
       capital: true
-      exclude:
-        - "^FIXME:"
-        - "^TODO:"
     govet:
       enable-all: true
       disable:
