@@ -30,7 +30,7 @@ linters:
     - modernize
     - perfsprint
     - protogetter
-    - revive # TODO!
+    - revive
     - sloglint
     - usetesting
 
