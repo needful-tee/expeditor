@@ -1,4 +1,4 @@
-![Code Review Expeditor](./images/banner.jpg)
+![The Go gopher dressed as a waiter, serving a glowing pull merge on a silver tray, next to chat bubbles](./images/banner.jpg)
 
 # Code Review Expeditor
 
@@ -46,6 +46,6 @@ Not every PR warrants a dedicated war room or belongs in a noisy firehose. Exped
 
 Expeditor treats AI agents as first-class participants in the pull request lifecycle while protecting human attention:
 
-- **AI-Generated PRs (Human-in-the-Loop):** Track PRs opened by autonomous coding agents, suppress premature pings while CI and automated checks settle, and notify other human reviewers only if/when the PR requires and is ready for approval.
-- **AI Code Reviewers:** Mirror actionable findings from AI review tools directly into the relevant chat thread with deep links and code formatting - filtering out redundant bot chatter across pushes.
+- **AI-Generated PRs (Human-in-the-Loop):** Track PRs opened by autonomous coding agents, suppress premature pings while CI and automated checks settle, and notify human reviewers only when the PR needs their approval and is ready for it.
+- **AI Code Reviewers:** Mirror actionable findings from AI review tools directly into the relevant chat thread with deep links and code formatting, while filtering out redundant bot chatter across pushes.
 - **Silent Agent Awareness:** Because AI agents react automatically to repository events, `expo` tracks their actions in the review state machine without wasting notifications on bots.
