@@ -11,3 +11,11 @@
    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
    See the License for the specific language governing permissions and
    limitations under the License.
+
+   ---
+
+   The repository's banner image (images/banner.jpg) is an adaptation
+   of the Go gopher (https://go.dev/doc/gopher), which was designed by
+   Renée French (https://reneefrench.blogspot.com/) and is licensed
+   under the Creative Commons Attribution 4.0 International license
+   (https://creativecommons.org/licenses/by/4.0/).
