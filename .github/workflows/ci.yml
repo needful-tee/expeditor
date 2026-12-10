@@ -22,6 +22,12 @@ jobs:
           go-version-file: go.mod
       - name: Build
         run: go build -v ./cmd/expo
+      # Tests will find this CLI in the PATH and use it as their dev server. Without it, the Temporal SDK downloads it
+      # during test time (which is slow and flaky). Pinning the GitHub Action to the latest commit in the main branch
+      # because the latest tag "v0" is ancient. Compare https://github.com/temporalio/setup-temporal/commits/main/
+      # with https://github.com/temporalio/setup-temporal/tags.
+      - name: Set up Temporal CLI
+        uses: temporalio/setup-temporal@84b349ed84dcd8e39888d0de0bfa01b3b897dc1d # main
       - name: Test
         run: |
           go install gotest.tools/gotestsum@c4a0df2e75a225d979a444342dd3db752b53619f # v1.13.0 (not updated by Dependabot)
@@ -31,7 +37,9 @@ jobs:
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
           version: latest
-          args: --timeout=5m # https://github.com/golangci/golangci-lint-action/issues/308
+          # --fix=false: report issues, instead of silently applying the autofixes that ".golangci.yml" enables for local runs.
+          # --timeout=5m: https://github.com/golangci/golangci-lint-action/issues/308
+          args: --fix=false --timeout=5m
 
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
