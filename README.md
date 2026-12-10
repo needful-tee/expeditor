@@ -1,4 +1,4 @@
-![The Go gopher dressed as a waiter, serving a glowing pull merge on a silver tray, next to chat bubbles](./images/banner.jpg)
+![The Go gopher dressed as a waiter, serving a glowing pull request icon on a silver tray, next to chat bubbles](./images/banner.jpg)
 
 # Code Review Expeditor
 
