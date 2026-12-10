@@ -23,17 +23,17 @@ func main() {
 		os.Exit(1)
 	}
 
-	exit, debugLog, structured, path, mustExist := flags(info)
-	if exit {
+	opts := flags(info)
+	if opts.exit {
 		os.Exit(0)
 	}
-	cfg, err := config.ParseFile(path, mustExist)
+	cfg, err := config.ParseFile(opts.configPath, opts.explicitPath)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "Error:", err)
 		os.Exit(1)
 	}
 
-	logger.InitSlogDefault(debugLog, structured, info)
+	logger.InitSlogDefault(opts.debugLog, opts.structured, info)
 	ctx := waitForInterrupt(context.Background())
 	version := info.Main.Version
 	if cfg.Temporal.NoVersion {

@@ -12,7 +12,16 @@ import (
 	"needful-t.ee/expeditor/pkg/config"
 )
 
-func flags(info *debug.BuildInfo) (exit, debugLog, structured bool, path string, explicitPath bool) {
+type cmdLine struct {
+	exit         bool // Help or version information was printed: there's nothing else to do.
+	debugLog     bool
+	structured   bool
+	configPath   string
+	explicitPath bool // The user specified configPath, so that file must exist.
+}
+
+func flags(info *debug.BuildInfo) cmdLine {
+	var parsed cmdLine
 	var help, version bool
 	var opts strings.Builder
 
@@ -28,18 +37,18 @@ func flags(info *debug.BuildInfo) (exit, debugLog, structured bool, path string,
 
 	usage = "Log debug-level messages and above (default: info-level and above)"
 	fmt.Fprintf(&opts, "   --debug, -d    %s\n", usage)
-	flag.BoolVar(&debugLog, "debug", false, usage)
-	flag.BoolVar(&debugLog, "d", false, usage)
+	flag.BoolVar(&parsed.debugLog, "debug", false, usage)
+	flag.BoolVar(&parsed.debugLog, "d", false, usage)
 
 	usage = "Output logs to stderr in JSON format (default: stdout with ANSI colors)"
 	fmt.Fprintf(&opts, "   --json, -j     %s\n\n", usage)
-	flag.BoolVar(&structured, "json", false, usage)
-	flag.BoolVar(&structured, "j", false, usage)
+	flag.BoolVar(&parsed.structured, "json", false, usage)
+	flag.BoolVar(&parsed.structured, "j", false, usage)
 
 	usage = fmt.Sprintf(`Relative/absolute path to a TOML file (default: %q, if it exists)`, config.DefaultFilePath)
 	fmt.Fprintf(&opts, "   --config, -c   %s\n", usage)
-	flag.StringVar(&path, "config", config.DefaultFilePath, usage)
-	flag.StringVar(&path, "c", config.DefaultFilePath, usage)
+	flag.StringVar(&parsed.configPath, "config", config.DefaultFilePath, usage)
+	flag.StringVar(&parsed.configPath, "c", config.DefaultFilePath, usage)
 
 	flag.Usage = func() { printHelp(os.Stderr, opts.String()) }
 	flag.Parse()
@@ -57,11 +66,12 @@ func flags(info *debug.BuildInfo) (exit, debugLog, structured bool, path string,
 	// A missing config file is an error only if the user specified its path, even if it's the default one.
 	flag.Visit(func(f *flag.Flag) {
 		if f.Name == "config" || f.Name == "c" {
-			explicitPath = true
+			parsed.explicitPath = true
 		}
 	})
 
-	return help || version, debugLog, structured, path, explicitPath
+	parsed.exit = help || version
+	return parsed
 }
 
 // Nicer than the default text in [flag.Usage].

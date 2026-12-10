@@ -21,7 +21,8 @@ func InitSlogDefault(debugLog, structured bool, info *debug.BuildInfo) {
 	if structured {
 		h = slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{AddSource: true, Level: l})
 	} else {
-		h = tint.NewTextHandler(os.Stdout, &tint.Options{AddSource: true, Level: l, TimeFormat: "15:04:05.000"})
+		opts := &tint.Options{AddSource: true, Level: l, TimeFormat: "15:04:05.000", NoColor: os.Getenv("NO_COLOR") != ""}
+		h = tint.NewTextHandler(os.Stdout, opts)
 	}
 
 	slog.SetDefault(slog.New(h))

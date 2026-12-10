@@ -4,6 +4,7 @@ package temporal
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"go.temporal.io/sdk/client"
@@ -37,7 +38,12 @@ func RunWorker(ctx context.Context, cfg *config.Details, version string) error {
 	}
 	cli, err := client.DialContext(ctx, dialOpts)
 	if err != nil {
-		return fmt.Errorf("failed to dial Temporal: %w", err)
+		if ctx.Err() == nil {
+			return fmt.Errorf("failed to dial Temporal: %w", err)
+		}
+		// A shutdown request at any startup phase is a graceful shutdown, not a failure.
+		l.Warn("shutdown requested before connecting to Temporal", slog.Any("cause", context.Cause(ctx)))
+		return nil
 	}
 	defer cli.Close()
 

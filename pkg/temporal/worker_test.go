@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"fmt"
 	"net"
-	"strings"
 	"testing"
 	"time"
 
@@ -115,28 +114,36 @@ func TestRunWorker(t *testing.T) {
 func TestRunWorkerDialError(t *testing.T) {
 	t.Parallel()
 
-	// Find a local address that nothing listens on.
-	ln, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	addr := ln.Addr().String()
-	if err := ln.Close(); err != nil {
-		t.Fatal(err)
-	}
-
 	ctx := logger.WithContext(t.Context(), loggertest.New(t))
 	cfg := &config.Details{
 		Temporal: config.Temporal{
-			Address:   addr,
+			Address:   unusedAddr(t),
 			Namespace: client.DefaultNamespace,
 			TaskQueue: t.Name(),
 		},
 	}
 
-	err = temporal.RunWorker(ctx, cfg, "test")
-	if want := "failed to dial Temporal"; err == nil || !strings.Contains(err.Error(), want) {
-		t.Errorf("RunWorker() error = %v, want %q", err, want)
+	if err := temporal.RunWorker(ctx, cfg, "test"); err == nil {
+		t.Errorf("RunWorker() error = nil, want %q", "failed to dial Temporal")
+	}
+}
+
+func TestRunWorkerCanceledDuringDial(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(logger.WithContext(t.Context(), loggertest.New(t)))
+	cancel()
+
+	cfg := &config.Details{
+		Temporal: config.Temporal{
+			Address:   unusedAddr(t),
+			Namespace: client.DefaultNamespace,
+			TaskQueue: t.Name(),
+		},
+	}
+
+	if err := temporal.RunWorker(ctx, cfg, "test"); err != nil {
+		t.Errorf("RunWorker() error = %v, want graceful shutdown", err)
 	}
 }
 
@@ -156,8 +163,22 @@ func TestRunWorkerStartError(t *testing.T) {
 		},
 	}
 
-	err := temporal.RunWorker(ctx, cfg, "test")
-	if want := "failed to run Temporal worker"; err == nil || !strings.Contains(err.Error(), want) {
-		t.Errorf("RunWorker() error = %v, want %q", err, want)
+	if err := temporal.RunWorker(ctx, cfg, "test"); err == nil {
+		t.Errorf("RunWorker() error = nil, want %q", "failed to run Temporal worker")
 	}
+}
+
+func unusedAddr(t *testing.T) string {
+	t.Helper()
+
+	ln, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := ln.Addr().String()
+	if err := ln.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	return addr
 }

@@ -46,8 +46,8 @@ func TestMain(m *testing.M) {
 // sharedDevServer returns a local Temporal dev server which is shared by all the tests in this
 // package: the first test that needs it starts it, and [TestMain] stops it. It uses the Temporal
 // CLI if it's installed, otherwise the Temporal SDK downloads (and caches) it. Short tests skip it.
-// Tests should use task queue names that are unique per run (e.g., [testing.T.Name] with random
-// suffix to stay isolated: the server keeps state between runs, e.g., with "go test -count=2".
+// Tests should use task queue names that are unique per run (e.g., [testing.T.Name] with a random
+// suffix) to stay isolated: the server keeps state between runs, e.g., with "go test -count=2".
 func sharedDevServer(t *testing.T) *testsuite.DevServer {
 	t.Helper()
 	if testing.Short() {

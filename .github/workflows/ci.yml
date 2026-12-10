@@ -22,6 +22,12 @@ jobs:
           go-version-file: go.mod
       - name: Build
         run: go build -v ./cmd/expo
+      # Tests will find this CLI in the PATH and use it as their dev server. Without it, the Temporal SDK downloads it
+      # during test time (which is slow and flaky). Pinning the GitHub Action to the latest commit in the main branch
+      # because the latest tag "v0" is ancient. Compare https://github.com/temporalio/setup-temporal/commits/main/
+      # with https://github.com/temporalio/setup-temporal/tags.
+      - name: Set up Temporal CLI
+        uses: temporalio/setup-temporal@84b349ed84dcd8e39888d0de0bfa01b3b897dc1d # main
       - name: Test
         run: |
           go install gotest.tools/gotestsum@c4a0df2e75a225d979a444342dd3db752b53619f # v1.13.0 (not updated by Dependabot)
