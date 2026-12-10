@@ -15,7 +15,9 @@
             "mode": "debug",
             "cwd": "${workspaceFolder}",
             "program": "cmd/expo",
-            "args": []
+            "args": [
+                "--debug"
+            ]
         }
     ]
 }
