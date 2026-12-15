@@ -25,7 +25,12 @@ import (
 	"needful-t.ee/expeditor/pkg/config"
 )
 
-const testTimeout = 10 * time.Second
+const (
+	testTimeout = 10 * time.Second
+
+	// A path that the server routes to its handler.
+	testPath = "/webhook/test"
+)
 
 // TestRunWebhook checks the whole lifecycle of the server in each of its transport
 // configurations: it serves requests with the expected HTTP version, it fails when
@@ -52,7 +57,7 @@ func TestRunWebhook(t *testing.T) {
 
 			cfg := &config.Details{Webhook: tt.cfg}
 			cfg.Webhook.Address = unusedAddr(t)
-			url := tt.scheme + "://" + cfg.Webhook.Address
+			url := fmt.Sprintf("%s://%s%s", tt.scheme, cfg.Webhook.Address, testPath)
 
 			ctx, cancel := context.WithCancelCause(logger.WithContext(t.Context(), loggertest.New(t)))
 			done := runInBackground(t, cancel, func() error { return RunWebhook(ctx, cfg, fakeTemporal{}) })
@@ -219,12 +224,12 @@ func TestNewWebhookTimeouts(t *testing.T) {
 		},
 		{
 			name:    "unfinished_headers",
-			request: "GET / HTTP/1.1\r\nHost: webhook\r\n",
+			request: fmt.Sprintf("GET %s HTTP/1.1\r\nHost: webhook\r\n", testPath),
 			want:    ReadHeaderTimeout,
 		},
 		{
 			name:     "idle_after_response",
-			request:  "GET / HTTP/1.1\r\nHost: webhook\r\n\r\n",
+			request:  fmt.Sprintf("GET %s HTTP/1.1\r\nHost: webhook\r\n\r\n", testPath),
 			wantResp: "HTTP/1.1 200 ",
 			want:     IdleTimeout,
 		},
@@ -315,7 +320,8 @@ func TestWebhookRun(t *testing.T) {
 				wantProto = 2
 			}
 			ln := newListener(t)
-			url := fmt.Sprintf("%s://%s", scheme, ln.Addr().String())
+			root := fmt.Sprintf("%s://%s", scheme, ln.Addr().String())
+			url := root + testPath
 
 			done := runInBackground(t, cancel, func() error { return w.run(ctx, ln) })
 
@@ -329,6 +335,17 @@ func TestWebhookRun(t *testing.T) {
 			}
 			if got.proto != wantProto {
 				t.Errorf("GET %s used HTTP/%d, want HTTP/%d", url, got.proto, wantProto)
+			}
+
+			// Other paths don't reach the handler, so they can't make it call Temporal.
+			for _, other := range []string{root + "/", root + "/webhook", root + testPath + "/extra"} {
+				got, err := get(t, other, roots, tt.h2c)
+				if err != nil {
+					t.Fatalf("GET %s error = %v", other, err)
+				}
+				if got.status != http.StatusNotFound {
+					t.Errorf("GET %s status = %d, want %d", other, got.status, http.StatusNotFound)
+				}
 			}
 
 			if tt.fail {
@@ -455,7 +472,7 @@ func runWithInFlightRequest(t *testing.T, temporal client.Client) (<-chan error,
 		}
 		defer conn.Close()
 
-		if _, err := io.WriteString(conn, "GET / HTTP/1.1\r\nHost: webhook\r\n\r\n"); err != nil {
+		if _, err := fmt.Fprintf(conn, "GET %s HTTP/1.1\r\nHost: webhook\r\n\r\n", testPath); err != nil {
 			t.Error(err)
 			return
 		}

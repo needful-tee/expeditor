@@ -66,7 +66,7 @@ sequenceDiagram
 
     par
         main-->>Worker: Root context is done
-        Note over Worker: Stop polling for tasks,<br/>wait for in-flight tasks (StopTimeout),<br/>cancel activity contexts
+        Note over Worker: Stop polling for tasks,<br/>notify the server (RPCTimeout),<br/>wait for in-flight tasks (StopTimeout),<br/>cancel activity contexts
     and
         main-->>webhook: Root context is done
         Note over webhook: Stop accepting connections,<br/>close idle connections
@@ -101,11 +101,15 @@ sequenceDiagram
 | `http.IdleTimeout` | 60s | Waiting for the next request on a keep-alive connection |
 | `http.DispatchTimeout` | 1s | Waiting for Temporal's response while handling a request |
 | `http.ShutdownTimeout` | 5s | The grace period of in-flight HTTP requests during a shutdown |
-| `temporal.StopTimeout` | 8s | Waiting for in-flight Temporal tasks during a shutdown |
+| `temporal.RPCTimeout` | 10s | A call to the Temporal server, except long polls |
+| `temporal.StopTimeout` | 6s | Waiting for in-flight Temporal tasks during a shutdown |
 
-Notes on the last two:
+Notes on the last three:
 
 - The HTTP webhook and the Temporal worker shut down at the same time, so a shutdown takes as long as the slower of the two, not their sum.
-- The Temporal SDK applies `StopTimeout` separately to each of its internal workers (workflow, local activity, and activity), one after the other. With stuck tasks of all three kinds, stopping the worker takes three times that long.
-- The worst case with the values above is the larger of 5s and 3 × 8s, i.e. 24s.
-- That must stay below the time that the runtime environment allows between SIGTERM and SIGKILL (30 seconds by default in Kubernetes). Otherwise the process is killed in the middle of its shutdown.
+- Before the Temporal SDK stops its internal workers, it notifies the server that the worker is shutting down. That call takes up to `RPCTimeout` when the server is slow or unreachable.
+- The Temporal SDK then applies `StopTimeout` separately to each of its internal workers (workflow, local activity, and activity), one after the other. With stuck tasks of all three kinds, this takes three times that long.
+- The worst case with the values above is the larger of 5s and 10s + 3 × 6s, i.e. 28s.
+- That must stay below the time that the runtime environment allows between SIGTERM and SIGKILL. Otherwise the process is killed in the middle of its shutdown.
+  - Kubernetes allows 30 seconds by default.
+  - Docker allows only 10 seconds by default: raise it to at least 30 (`--stop-timeout`, or `stop_grace_period` in Compose).

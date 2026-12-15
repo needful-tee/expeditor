@@ -18,12 +18,20 @@ import (
 	"needful-t.ee/expeditor/pkg/config"
 )
 
-// StopTimeout is how long a worker waits for its in-flight tasks to finish during a graceful shutdown,
-// before it cancels them (the Temporal SDK's default is not to wait at all). The SDK applies it to each
-// of its internal workers (workflow, local activity, activity) one after the other, so stopping a worker
-// may take 3 times as long. That total should be shorter than the time that the runtime environment
-// allows before it kills the process (e.g., 30 seconds in Kubernetes, 10 seconds in Docker).
-const StopTimeout = 8 * time.Second
+const (
+	// RPCTimeout limits every call to the Temporal server, except long polls. It is the Temporal SDK's default
+	// value, set explicitly because the shutdown budget depends on it: a worker that stops notifies the server
+	// first, and waits this long for the answer when the server is slow or unreachable (see [StopTimeout]).
+	RPCTimeout = 10 * time.Second
+
+	// StopTimeout is how long a worker waits for its in-flight tasks to finish during a graceful shutdown,
+	// before it cancels them (the Temporal SDK's default is not to wait at all). The SDK applies it to each
+	// of its internal workers (workflow, local activity, activity) one after the other, and only after it
+	// has notified the server (see [RPCTimeout]). So stopping a worker may take [RPCTimeout] plus 3 times
+	// this long, which must be shorter than the time that the runtime environment allows before it kills
+	// the process (30 seconds by default in Kubernetes). See the budget in docs/startup-and-shutdown.md.
+	StopTimeout = 6 * time.Second
+)
 
 // Worker is a started Temporal worker, together with its connection to the Temporal server.
 type Worker struct {
@@ -57,9 +65,10 @@ func StartWorker(ctx context.Context, cfg *config.Details, version string, onFat
 	w := new(Worker)
 	var err error
 	w.Client, err = client.DialContext(ctx, client.Options{
-		HostPort:  cfg.Temporal.Address,
-		Namespace: cfg.Temporal.Namespace,
-		Logger:    log.NewStructuredLogger(l),
+		HostPort:   cfg.Temporal.Address,
+		Namespace:  cfg.Temporal.Namespace,
+		Logger:     log.NewStructuredLogger(l),
+		RPCTimeout: RPCTimeout,
 	})
 	if err != nil {
 		if ctx.Err() == nil {
@@ -67,7 +76,7 @@ func StartWorker(ctx context.Context, cfg *config.Details, version string, onFat
 		}
 		// A shutdown request at any startup phase is a graceful shutdown, not a failure.
 		l.Info("shutdown requested before connecting to Temporal", slog.Any("cause", context.Cause(ctx)))
-		return new(Worker), nil
+		return w, nil
 	}
 
 	w.worker = worker.New(w.Client, cfg.Temporal.TaskQueue, w.options(version, onFatalError))

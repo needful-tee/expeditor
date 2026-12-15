@@ -35,7 +35,7 @@ It is entirely optional. By default, Expeditor connects to a Temporal server on 
   - `true` = the worker is unversioned, and receives tasks right away
     - Meant for local development
 
-> [!NOIE]
+> [!NOTE]
 > A versioned worker receives no tasks until its version is set as the version of its deployment.
 > This is a manual step, with the Temporal CLI or UI.
 >

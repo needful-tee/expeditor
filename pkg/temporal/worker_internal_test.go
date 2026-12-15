@@ -3,7 +3,21 @@ package temporal
 import (
 	"errors"
 	"testing"
+	"time"
 )
+
+// TestShutdownBudget checks that the worst case of stopping a worker fits the time that Kubernetes allows
+// by default between SIGTERM and SIGKILL. See the "Timeouts" section of docs/startup-and-shutdown.md.
+func TestShutdownBudget(t *testing.T) {
+	t.Parallel()
+
+	const limit = 30 * time.Second
+
+	// The SDK notifies the server, and then stops its workflow, local activity, and activity workers in turn.
+	if worst := RPCTimeout + 3*StopTimeout; worst >= limit {
+		t.Errorf("stopping a worker may take %s, want no more than %s", worst, limit)
+	}
+}
 
 // The Temporal SDK reports a fatal worker error only after two minutes of failed polls, which is too
 // slow for a test with a real server. So this test calls the function that the SDK would call instead.

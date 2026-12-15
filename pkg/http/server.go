@@ -78,7 +78,7 @@ func newWebhook(cfg *config.Details, temporal client.Client, l *slog.Logger) (*w
 		MaxHeaderBytes:      http.DefaultMaxHeaderBytes,      // 1 MB.
 		MaxHeaderValueCount: http.DefaultMaxHeaderValueCount, // 500.
 
-		ErrorLog: slog.NewLogLogger(l.Handler(), slog.LevelWarn),
+		ErrorLog: slog.NewLogLogger(l.Handler(), slog.LevelDebug),
 		temporal: temporal,
 	}, nil
 }
@@ -111,7 +111,7 @@ func (w *webhook) run(ctx context.Context, ln net.Listener) error {
 
 	w.BaseContext = func(net.Listener) context.Context { return reqCtx }
 	h := http.NewServeMux()
-	h.Handle("GET /", w)
+	h.Handle("GET /webhook/{source}", w)
 	w.Handler = h
 
 	stopped := make(chan error, 1)
