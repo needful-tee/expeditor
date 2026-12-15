@@ -15,7 +15,7 @@ func TestShutdownBudget(t *testing.T) {
 
 	// The SDK notifies the server, and then stops its workflow, local activity, and activity workers in turn.
 	if worst := RPCTimeout + 3*StopTimeout; worst >= limit {
-		t.Errorf("stopping a worker may take %s, want no more than %s", worst, limit)
+		t.Errorf("stopping a worker may take %s, want less than %s", worst, limit)
 	}
 }
 

@@ -78,7 +78,7 @@ func newWebhook(cfg *config.Details, temporal client.Client, l *slog.Logger) (*w
 		MaxHeaderBytes:      http.DefaultMaxHeaderBytes,      // 1 MB.
 		MaxHeaderValueCount: http.DefaultMaxHeaderValueCount, // 500.
 
-		ErrorLog: slog.NewLogLogger(l.Handler(), slog.LevelDebug),
+		ErrorLog: slog.NewLogLogger(l.Handler(), slog.LevelWarn),
 		temporal: temporal,
 	}, nil
 }

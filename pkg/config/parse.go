@@ -99,7 +99,7 @@ func newParseError(path string, err error) error {
 }
 
 func (e *parseError) Error() string {
-	return fmt.Sprintf("invalid config file %q:%s", e.path, e.details)
+	return fmt.Sprintf("invalid config file %q: %s", e.path, e.details)
 }
 
 func (e *parseError) Unwrap() error {
