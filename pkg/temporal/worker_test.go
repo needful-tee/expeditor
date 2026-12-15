@@ -3,8 +3,11 @@ package temporal_test
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
+	"log/slog"
 	"net"
+	"sync"
 	"testing"
 	"time"
 
@@ -17,7 +20,7 @@ import (
 	"needful-t.ee/expeditor/pkg/temporal"
 )
 
-func TestRunWorker(t *testing.T) {
+func TestStartWorker(t *testing.T) {
 	t.Parallel()
 	srv := sharedDevServer(t)
 
@@ -55,23 +58,13 @@ func TestRunWorker(t *testing.T) {
 			}
 
 			// Start Temporal worker & connect it to the server.
-			done := make(chan error, 1)
-			stopped := make(chan struct{})
-			go func() {
-				defer close(stopped)
-				done <- temporal.RunWorker(ctx, cfg, tt.version)
-			}()
+			w, err := temporal.StartWorker(ctx, cfg, tt.version, nil)
+			if err != nil {
+				t.Fatalf("StartWorker() error = %v", err)
+			}
 
-			// Never let the worker outlive the test, even if the test fails:
-			// its logger panics when it writes to a test that has completed.
-			t.Cleanup(func() {
-				cancel()
-				select {
-				case <-stopped:
-				case <-time.After(testCaseTimeout):
-					t.Error("RunWorker() is still running at the end of the test")
-				}
-			})
+			// Never let the worker outlive the test, even if the test fails.
+			t.Cleanup(func() { _ = w.Stop() })
 
 			// Wait for the worker to start polling the server's task queue.
 			ticker := time.NewTicker(10 * time.Millisecond)
@@ -87,31 +80,85 @@ func TestRunWorker(t *testing.T) {
 					break
 				}
 				select {
-				case err := <-done:
-					t.Fatalf("RunWorker() returned before the worker started polling: error = %v", err)
-				case <-ctx.Done():
-					t.Fatalf("worker didn't start polling task queue: last error = %v", err)
 				case <-ticker.C:
 					// Continue polling.
+				case <-ctx.Done():
+					t.Fatalf("worker didn't start polling task queue: last error = %v", err)
 				}
 			}
 
-			// Stop the worker, and wait for its graceful shutdown.
-			// Because we cancel the context, we can't use it as a timeout.
-			cancel()
-			select {
-			case err := <-done:
+			// Stop the worker, and wait for its graceful shutdown. Concurrent calls must be safe,
+			// and so must the one in the cleanup function above, after the worker has stopped.
+			errs := make(chan error, 2)
+			var wg sync.WaitGroup
+			for range cap(errs) {
+				wg.Go(func() { errs <- w.Stop() })
+			}
+			wg.Wait()
+			close(errs)
+
+			for err := range errs {
 				if err != nil {
-					t.Errorf("RunWorker() error = %v, want graceful shutdown", err)
+					t.Errorf("Worker.Stop() error = %v, want graceful shutdown", err)
 				}
-			case <-time.After(testCaseTimeout):
-				t.Fatal("RunWorker() didn't return after its context was canceled")
 			}
 		})
 	}
 }
 
-func TestRunWorkerDialError(t *testing.T) {
+// TestStartWorkerStopsWithContext checks that the worker stops by itself as soon as its context is done,
+// without a call to Stop, and that its connection to Temporal stays open until that call, which then closes it.
+func TestStartWorkerStopsWithContext(t *testing.T) {
+	t.Parallel()
+	srv := sharedDevServer(t)
+
+	// The only sign that a worker has stopped is this log message of the Temporal SDK.
+	stopped := make(chan struct{})
+	h := logWatcher{Handler: loggertest.New(t).Handler(), msg: "Stopped Worker", seen: stopped, once: new(sync.Once)}
+	ctx, cancel := context.WithCancelCause(logger.WithContext(t.Context(), slog.New(h)))
+	t.Cleanup(func() { cancel(nil) })
+
+	cfg := &config.Details{
+		Temporal: config.Temporal{
+			Address:   srv.FrontendHostPort(),
+			Namespace: client.DefaultNamespace,
+			TaskQueue: fmt.Sprintf("%s_%s", t.Name(), rand.Text()),
+		},
+	}
+
+	w, err := temporal.StartWorker(ctx, cfg, "", nil)
+	if err != nil {
+		t.Fatalf("StartWorker() error = %v", err)
+	}
+
+	// Never let the worker outlive the test, even if the test fails.
+	t.Cleanup(func() { _ = w.Stop() })
+
+	cancel(errors.New("test shutdown"))
+	select {
+	case <-stopped:
+	case <-time.After(testCaseTimeout):
+		t.Fatal("worker didn't stop after its context was canceled")
+	}
+
+	// Others may still need the connection, e.g. in-flight HTTP requests.
+	healthCtx, cancelHealth := context.WithTimeout(t.Context(), testCaseTimeout)
+	t.Cleanup(cancelHealth)
+	if _, err := w.Client.CheckHealth(healthCtx, &client.CheckHealthRequest{}); err != nil {
+		t.Errorf("Client.CheckHealth() error = %v, want an open connection after the worker stopped", err)
+	}
+
+	if err := w.Stop(); err != nil {
+		t.Errorf("Worker.Stop() error = %v, want graceful shutdown", err)
+	}
+
+	// Stopping the worker closes the connection too.
+	if _, err := w.Client.CheckHealth(healthCtx, &client.CheckHealthRequest{}); err == nil {
+		t.Error("Client.CheckHealth() error = nil, want a closed connection after Worker.Stop()")
+	}
+}
+
+func TestStartWorkerDialError(t *testing.T) {
 	t.Parallel()
 
 	ctx := logger.WithContext(t.Context(), loggertest.New(t))
@@ -123,12 +170,14 @@ func TestRunWorkerDialError(t *testing.T) {
 		},
 	}
 
-	if err := temporal.RunWorker(ctx, cfg, "test"); err == nil {
-		t.Errorf("RunWorker() error = nil, want %q", "failed to dial Temporal")
+	w, err := temporal.StartWorker(ctx, cfg, "test", nil)
+	if err == nil {
+		_ = w.Stop()
+		t.Errorf("StartWorker() error = nil, want %q", "failed to dial Temporal")
 	}
 }
 
-func TestRunWorkerCanceledDuringDial(t *testing.T) {
+func TestStartWorkerCanceledDuringDial(t *testing.T) {
 	t.Parallel()
 
 	ctx, cancel := context.WithCancel(logger.WithContext(t.Context(), loggertest.New(t)))
@@ -142,12 +191,16 @@ func TestRunWorkerCanceledDuringDial(t *testing.T) {
 		},
 	}
 
-	if err := temporal.RunWorker(ctx, cfg, "test"); err != nil {
-		t.Errorf("RunWorker() error = %v, want graceful shutdown", err)
+	w, err := temporal.StartWorker(ctx, cfg, "test", nil)
+	if err != nil {
+		t.Fatalf("StartWorker() error = %v, want graceful shutdown", err)
+	}
+	if err := w.Stop(); err != nil {
+		t.Errorf("Worker.Stop() error = %v, want nil for a worker that never started", err)
 	}
 }
 
-func TestRunWorkerStartError(t *testing.T) {
+func TestStartWorkerStartError(t *testing.T) {
 	t.Parallel()
 	srv := sharedDevServer(t)
 
@@ -163,9 +216,39 @@ func TestRunWorkerStartError(t *testing.T) {
 		},
 	}
 
-	if err := temporal.RunWorker(ctx, cfg, "test"); err == nil {
-		t.Errorf("RunWorker() error = nil, want %q", "failed to run Temporal worker")
+	w, err := temporal.StartWorker(ctx, cfg, "test", nil)
+	if err == nil {
+		_ = w.Stop()
+		t.Errorf("StartWorker() error = nil, want %q", "failed to start Temporal worker")
 	}
+}
+
+// logWatcher is a [slog.Handler] that closes a channel the first time it handles a record with
+// a specific message. Other than that, it passes everything on to the handler that it wraps.
+type logWatcher struct {
+	slog.Handler
+
+	msg  string
+	seen chan struct{}
+	once *sync.Once
+}
+
+//nolint:gocritic // The interface takes the record by value.
+func (h logWatcher) Handle(ctx context.Context, r slog.Record) error {
+	if r.Message == h.msg {
+		h.once.Do(func() { close(h.seen) })
+	}
+	return h.Handler.Handle(ctx, r) //nolint:wrapcheck // Pass-through.
+}
+
+func (h logWatcher) WithAttrs(attrs []slog.Attr) slog.Handler {
+	h.Handler = h.Handler.WithAttrs(attrs)
+	return h
+}
+
+func (h logWatcher) WithGroup(name string) slog.Handler {
+	h.Handler = h.Handler.WithGroup(name)
+	return h
 }
 
 func unusedAddr(t *testing.T) string {

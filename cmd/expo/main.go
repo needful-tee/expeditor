@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/signal"
 	"runtime/debug"
@@ -13,6 +14,7 @@ import (
 
 	"needful-t.ee/expeditor/internal/logger"
 	"needful-t.ee/expeditor/pkg/config"
+	"needful-t.ee/expeditor/pkg/http"
 	"needful-t.ee/expeditor/pkg/temporal"
 )
 
@@ -32,35 +34,56 @@ func main() {
 		fmt.Fprintln(os.Stderr, "Error:", err)
 		os.Exit(1)
 	}
+	if err := http.CheckConfig(cfg); err != nil {
+		fmt.Fprintln(os.Stderr, "Error:", err)
+		os.Exit(1)
+	}
+	if err := temporal.CheckConfig(cfg); err != nil {
+		fmt.Fprintln(os.Stderr, "Error:", err)
+		os.Exit(1)
+	}
 
 	logger.InitSlogDefault(opts.debugLog, opts.structured, info)
-	ctx := waitForInterrupt(context.Background())
+	ctx, stop := context.WithCancelCause(logger.WithContext(context.Background(), slog.Default()))
+	waitForInterrupt(ctx, stop)
 	version := info.Main.Version
 	if cfg.Temporal.NoVersion {
 		version = ""
 	}
-	if err := temporal.RunWorker(ctx, cfg, version); err != nil {
-		logger.FatalContext(ctx, "fatal error", err)
+
+	// Connect to Temporal before accepting HTTP requests. If the worker
+	// stops by itself later, on a fatal error, it stops the HTTP webhook too.
+	worker, temporalErr := temporal.StartWorker(ctx, cfg, version, stop)
+	if temporalErr != nil {
+		logger.Fatal(ctx, "fatal error", temporalErr)
+	}
+
+	// Blocks until a shutdown is requested or the HTTP webhook fails. The worker stops handling tasks as soon
+	// as a shutdown is requested, but its connection to Temporal closes only after the HTTP webhook has stopped,
+	// i.e. after in-flight requests are passed to the Temporal task queue, to prevent event loss.
+	httpErr := http.RunWebhook(ctx, cfg, worker.Client)
+	stop(httpErr) // No effect unless the HTTP webhook failed, which starts an unsolicited shutdown.
+
+	if err := errors.Join(httpErr, worker.Stop()); err != nil {
+		logger.Fatal(ctx, "fatal error", err)
 	}
 }
 
-// waitForInterrupt intercepts SIGINT and SIGTERM signals from the OS, and returns a derived [context.Context]
-// which gets canceled when that happens, with the signal as its cause. This enables a graceful shutdown
-// in [temporal.RunWorker]. A second signal during that shutdown terminates the process immediately.
-func waitForInterrupt(ctx context.Context) context.Context {
-	ch := make(chan os.Signal, 1)
-	signal.Notify(ch, syscall.SIGINT, syscall.SIGTERM)
-	ctx, cancel := context.WithCancelCause(ctx)
+// waitForInterrupt intercepts SIGINT and SIGTERM signals from the OS: the first one cancels the given
+// [context.Context], with the signal as its cause, which starts a graceful shutdown. Once that context
+// is done, for this or any other reason (a fatal error in the Temporal worker, a failure of the HTTP webhook),
+// both signals get their default behavior back: a signal during a shutdown terminates the process immediately.
+func waitForInterrupt(ctx context.Context, cancel context.CancelCauseFunc) {
+	trap := make(chan os.Signal, 1)
+	signal.Notify(trap, syscall.SIGINT, syscall.SIGTERM)
 
 	go func() {
 		select {
+		case sig := <-trap:
+			signal.Stop(trap) // Restore the default behavior for subsequent signals.
+			cancel(errors.New(sig.String() + " signal"))
 		case <-ctx.Done():
-			signal.Stop(ch) // Restore the default behavior for subsequent signals.
-		case sig := <-ch:
-			signal.Stop(ch) // Restore the default behavior for subsequent signals.
-			defer cancel(errors.New(sig.String()))
+			signal.Stop(trap)
 		}
 	}()
-
-	return ctx
 }

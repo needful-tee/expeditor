@@ -1,18 +1,25 @@
 # AI Agent Instructions for the Expeditor Project
 
-Expeditor (`expo`) is a single Go binary that runs a [Temporal](https://temporal.io/) worker. [`README.md`](./README.md) describes the product vision; most of it isn't implemented yet. Today the binary parses its flags and configuration, sets up logging, and runs a worker with no workflows or activities registered.
+## Overview
+
+Expeditor (`expo`) is a single Go binary that runs a [Temporal](https://temporal.io/) worker. [`README.md`](./README.md) describes the product vision; most of it isn't implemented yet. Today the binary parses its flags and configuration, sets up logging, and runs a worker with no workflows or activities registered, next to an HTTP webhook with no real routes.
 
 Human-oriented setup, commands, and style links are in [`CONTRIBUTING.md`](./CONTRIBUTING.md). This file adds what isn't obvious from there or from the code.
+
+## Keeping This File Useful
+
+Update this file in the same change that makes one of its statements wrong or stale, or that adds an invariant a newcomer couldn't infer from the code. Keep it short. Prefer a pointer to the code over a description of it.
 
 ## Layout
 
 | Path | Role |
 | --- | --- |
-| `cmd/expo` | `main`: flags, startup order, signal handling. The only place that may exit the process (`os.Exit` or `logger.Fatal*`). |
-| `pkg/config` | TOML configuration: types, defaults, validation. |
-| `pkg/temporal` | Temporal client and worker lifecycle (`RunWorker`). |
-| `internal/logger` | `slog` setup, logger-in-context helpers, `Fatal`/`FatalContext`. |
-| `internal/loggertest` | Test-only logger. Never import it from non-test code (it imports `testing`). |
+| `cmd/expo` | CLI entry point, flags, signal handling, startup & process exit |
+| `pkg/config` | TOML config types and file parsing; defaults and validation live in each package's `CheckConfig` |
+| `pkg/http` | HTTP webhook to receive third-party event notifications |
+| `pkg/temporal` | Temporal client and worker lifecycle |
+| `internal/logger` | `slog` setup, logger-in-context helpers, `Fatal` |
+| `internal/loggertest` | Test-only logger, never import it in non-test code |
 
 ## Commands
 
@@ -24,35 +31,33 @@ Human-oriented setup, commands, and style links are in [`CONTRIBUTING.md`](./CON
 
 ## Startup and Shutdown
 
-Startup order in `main` matters:
+[`docs/startup-and-shutdown.md`](./docs/startup-and-shutdown.md) describes both flows: the startup order, what triggers a shutdown, the shutdown order, the exit statuses, and the timeouts. Read it before changing `cmd/expo/main.go`, `pkg/http/server.go`, or `pkg/temporal/worker.go`, and update it in the same change.
 
-1. Read build info, parse flags, parse the configuration file. Failures here happen before logging exists, so they print `Error: ...` to STDERR and exit with status 1 (bad flags or stray arguments exit with status 2).
-2. `logger.InitSlogDefault`. From here on, report fatal errors with `logger.FatalContext`, so they honor `--json`.
-3. `waitForInterrupt`, then `temporal.RunWorker`.
+Rules for code that takes part in these flows:
 
-Failing fast is intended: if the Temporal server is unreachable at startup, the process exits with status 1 and relies on its supervisor to restart it. No need for a retry loop around the dial within the process.
-
-Shutdown invariants:
-
-- The first SIGINT/SIGTERM cancels the root context, with the signal as its cause. A second signal kills the process immediately (the handler unregisters itself).
-- Long-running components take a `context.Context`, block until it is done, clean up, and return an error or nil. They don't call `os.Exit`, `logger.Fatal*`, or `panic`.
-- `RunWorker` returns nil after a graceful shutdown. The worker waits up to `workerStopTimeout` for in-flight tasks before it cancels them. Keep that below the time the runtime environment allows before it kills the process.
+- Only `cmd/expo` exits the process: with `Error: ...` on STDERR before `logger.InitSlogDefault`, and with `logger.Fatal` after it, so that errors honor `--json`. Everything else returns errors: no `os.Exit`, `logger.Fatal`, or `panic`.
+- Failing fast at startup is intended. Don't add retry loops (e.g., around the Temporal dial): the supervisor restarts the process.
+- A long-lived component is controlled by a `context.Context`: it starts shutting down when the context is done, and reports the outcome as an error or nil. It either blocks until the shutdown is complete (`http.RunWebhook`), or returns once it runs and has a `Stop` method that waits for the shutdown and returns the outcome (`temporal.StartWorker`, `Worker.Stop`). A shutdown request during startup is not an error.
 - Anything started in a goroutine must be stopped and waited for before its owner returns.
+- A new or changed timeout must fit the shutdown budget in the document's [Timeouts](./docs/startup-and-shutdown.md#timeouts) section. `TestShutdownBudget` (in `pkg/temporal`) checks the worker's side of it.
 
 ## Configuration
 
 - Flags are defined in `cmd/expo/flags.go`. The help text is custom, so a new flag needs three things: its long form, its short form, and its line in the help text.
 - The configuration file defaults to `config/expo.toml` (ignored by Git). A missing file is fine only when `--config` wasn't passed; an explicit path must exist.
 - Decoding is strict: unknown keys are errors. Errors include the file path and the offending line.
-- To add a key: add the field with a `toml` tag in `pkg/config/parse.go`, set its default and validate it in `checkDetails`, and add cases to `TestParseFile`.
+- To add a key: add the field with a `toml` tag in `pkg/config/parse.go`, set its default and validate it in the `CheckConfig` function of the package that uses it (`pkg/http/config.go`, `pkg/temporal/config.go`), and add cases to that package's `TestCheckConfig`. Also add the key to `validTOML` and its expected value in `pkg/config/parse_test.go`: `TestCheckConfig` builds the structs directly, so only `TestParseFile` catches a wrong `toml` tag. `main` must call every `CheckConfig` before it initializes logging.
+- [`docs/config`](./docs/config/README.md) is the user-facing reference of the configuration file, with one page per section. Update it in the same change that adds, removes, or changes a key, its default, or its validation.
 - Decode errors print the offending line of the file and its neighbors. Before the file can hold secrets, either keep them out of it (reference environment variables or file paths, e.g. `api_key_file`) or redact those lines.
-- A configuration value must never be able to crash the process. If a library panics on some input (e.g., the Temporal SDK on task queues that start with `__temporal_`), reject that input in `checkDetails`.
+- TLS means TLS 1.3, for servers and clients alike: every `tls.Config` sets `MinVersion: tls.VersionTLS13`, and no configuration key may lower it. `docs/config` promises this to users.
+- A configuration value must never be able to crash the process. If a library panics on some input (e.g., the Temporal SDK on task queues that start with `__temporal_`), reject that input in `CheckConfig`.
 
 ## Logging and Errors
 
 - Output streams are intentional: colored text goes to STDOUT, and JSON (`--json`) goes to STDERR.
 - Text logs drop the colors when the `NO_COLOR` environment variable is set. They don't detect whether STDOUT is a terminal.
-- Temporal ignores loggers attached to a context. Its client, worker, workflow, and activity loggers all derive from the one passed in `client.Options.Logger`, which `RunWorker` takes from its context.
+- Code under `pkg/` logs through the logger in its context (`logger.FromContext(ctx)`, or `r.Context()` in an HTTP handler), not through the package-level `slog` functions. This keeps the logs of each test in its own output, and leaves room for per-request attributes.
+- Temporal ignores loggers attached to a context. Its client, worker, workflow, and activity loggers all derive from the one passed in `client.Options.Logger`, which `StartWorker` sets to the logger in its context (`logger.FromContext`). `main` attaches `slog.Default` to the root context.
 
 ## Temporal
 
@@ -64,22 +69,23 @@ Shutdown invariants:
 ## Testing
 
 - `cmd` and `internal` have no tests, and CI tests only `./pkg/...`.
-- Use `loggertest.New(t)` for loggers. It writes to the test's own output, and **panics if anything logs after the test has completed**. So a test that starts a goroutine must stop it and wait for it in `t.Cleanup`, including on failure paths.
-- Tests that need a Temporal server call `sharedDevServer(t)` (in `pkg/temporal`). It starts one server for the whole package on first use, skips the test under `-short`, and uses the `temporal` CLI if installed (the SDK downloads it otherwise). CI installs a pinned CLI version with `temporalio/setup-temporal`.
+- A test that starts a goroutine must stop it and wait for it in `t.Cleanup`, including on failure paths.
+- Tests don't match the text of error messages. They identify an error with `errors.Is` or `errors.AsType` when it has a value or a type to match, and otherwise check only that it isn't nil.
+- `loggertest.New(t)` writes to the test's own output, and **panics if anything logs after the test has completed**. The `pkg/http` and `pkg/temporal` tests attach it to the context of the component under test (`logger.WithContext`), so that component must stop logging before the test returns.
+- The `pkg/http` tests call `webhook.run` with their own listener to inject TLS configurations and listener failures. Tests of the server's own settings (e.g., its timeouts) build it with `newWebhook`, as `RunWebhook` does. Tests of time-based behavior (e.g., the shutdown grace period) run in a `synctest` bubble on the in-memory `pipeListener`, so they don't wait in real time.
+- Tests that need a Temporal server call `sharedDevServer(t)` (in `pkg/temporal`). It starts one server for the whole package on first use, skips the test under `-short`, and uses the `temporal` CLI if installed (the SDK downloads it otherwise). CI installs the latest CLI with `temporalio/setup-temporal`: the action is pinned, the CLI version isn't.
 - The dev server is shared and keeps state between runs, including the pollers of stopped workers. Give each run a unique task queue name, e.g. `t.Name()` plus `rand.Text()`, or `go test -count=2` fails.
 
 ## Lint and Style
 
 - `golangci-lint` handles formatting, import grouping, and line length (130 columns for code, 120 for doc comments). Don't hand-format around it.
+- Leave unused parameters unnamed (`func f(*T)`): `revive` reports named ones, and `unused` reports blank ones (`_`). When another parameter needs a name, suppress `unused` with a reason.
 - Suppressions need a specific rule and a reason: `//gosec:disable G304 // Reason.` or `//nolint:rule // Reason.`
 - Doc comments are full sentences that end with a period, and use doc links (`[pkg.Name]`). A link to a package that the file doesn't import needs the full import path.
 - Avoid new dependencies unless they clearly earn their place.
 
-## Known Gaps
+## Known Temporary Gaps
 
-- [`CONTRIBUTING.md`](./CONTRIBUTING.md) refers to a `docs/` directory that doesn't exist yet, and the configuration keys aren't documented outside the code.
-- Setting the current Worker Deployment version isn't automated.
-
-## Keeping This File Useful
-
-Update this file in the same change that makes one of its statements wrong, or that adds an invariant a newcomer couldn't infer from the code. Keep it short: prefer a pointer to the code over a description of it.
+- The connection to the Temporal server has no TLS and no authentication, so it can't use Temporal Cloud.
+- Incoming third-party event notifications are not read, checked, or dispatched.
+- Temporal workflows and activities are not defined or implemented.

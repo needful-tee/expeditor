@@ -5,6 +5,8 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"go.temporal.io/sdk/client"
@@ -16,38 +18,90 @@ import (
 	"needful-t.ee/expeditor/pkg/config"
 )
 
-// workerStopTimeout is how long a worker waits for its in-flight tasks to finish during a graceful shutdown,
-// before it cancels them (the Temporal SDK's default is not to wait at all). It should be shorter than the
-// time that the runtime environment allows before it kills the process (e.g., 30 seconds in Kubernetes).
-const workerStopTimeout = 10 * time.Second
+const (
+	// RPCTimeout limits every call to the Temporal server, except long polls. It is the Temporal SDK's default
+	// value, set explicitly because the shutdown budget depends on it: a worker that stops notifies the server
+	// first, and waits this long for the answer when the server is slow or unreachable (see [StopTimeout]).
+	RPCTimeout = 10 * time.Second
 
-// RunWorker connects to the Temporal server in the given configuration, starts a worker on its task queue, and
-// blocks to keep it running until the given context is done, which triggers a graceful shutdown of the worker.
+	// StopTimeout is how long a worker waits for its in-flight tasks to finish during a graceful shutdown,
+	// before it cancels them (the Temporal SDK's default is not to wait at all). The SDK applies it to each
+	// of its internal workers (workflow, local activity, activity) one after the other, and only after it
+	// has notified the server (see [RPCTimeout]). So stopping a worker may take [RPCTimeout] plus 3 times
+	// this long, which must be shorter than the time that the runtime environment allows before it kills
+	// the process (30 seconds by default in Kubernetes). See the budget in docs/startup-and-shutdown.md.
+	StopTimeout = 6 * time.Second
+)
+
+// Worker is a started Temporal worker, together with its connection to the Temporal server.
+type Worker struct {
+	Client client.Client
+	worker worker.Worker
+
+	fatal   atomic.Pointer[error]
+	stop    sync.Once
+	unwatch func() bool // Stops watching the context that [StartWorker] received.
+}
+
+// StartWorker connects to the Temporal server in the given configuration, starts a worker on its task queue,
+// and returns without waiting for it to stop. The caller must call [Worker.Stop] to shut it down gracefully.
+//
+// The given context limits the connection attempt. If it's already done before the connection is established,
+// this function reports no error, and returns a worker that never started but is safe to stop. Afterwards,
+// the same context requests a shutdown: as soon as it's done, the worker stops polling for tasks and waits
+// for its in-flight ones (see [StopTimeout]). Its connection stays open until [Worker.Stop], so that
+// others can still use [Worker.Client] in the meantime (e.g., in-flight HTTP requests).
 //
 // A non-empty version enables Worker Versioning: the worker reports it as its build ID in the "expeditor" Worker
 // Deployment, and receives tasks only after that version is set as the deployment's current (or ramping) one.
 // An empty version runs an unversioned worker, which receives tasks right away (e.g., for local development).
-func RunWorker(ctx context.Context, cfg *config.Details, version string) error {
+//
+// A fatal error (e.g., the worker's namespace is deleted) makes the worker stop by itself. It then
+// passes that error to the given function, unless it is nil, and [Worker.Stop] returns that error too.
+func StartWorker(ctx context.Context, cfg *config.Details, version string, onFatalError func(error)) (*Worker, error) {
 	l := logger.FromContext(ctx)
 	l.Info("Temporal server address: " + cfg.Temporal.Address) // Aesthetic choice: don't use attributes here.
 
-	dialOpts := client.Options{
-		HostPort:  cfg.Temporal.Address,
-		Namespace: cfg.Temporal.Namespace,
-		Logger:    log.NewStructuredLogger(l),
-	}
-	cli, err := client.DialContext(ctx, dialOpts)
+	w := new(Worker)
+	var err error
+	w.Client, err = client.DialContext(ctx, client.Options{
+		HostPort:   cfg.Temporal.Address,
+		Namespace:  cfg.Temporal.Namespace,
+		Logger:     log.NewStructuredLogger(l),
+		RPCTimeout: RPCTimeout,
+	})
 	if err != nil {
 		if ctx.Err() == nil {
-			return fmt.Errorf("failed to dial Temporal: %w", err)
+			return nil, fmt.Errorf("failed to dial Temporal: %w", err)
 		}
 		// A shutdown request at any startup phase is a graceful shutdown, not a failure.
-		l.Warn("shutdown requested before connecting to Temporal", slog.Any("cause", context.Cause(ctx)))
-		return nil
+		l.Info("shutdown requested before connecting to Temporal", slog.Any("cause", context.Cause(ctx)))
+		return w, nil
 	}
-	defer cli.Close()
 
-	opts := worker.Options{WorkerStopTimeout: workerStopTimeout}
+	w.worker = worker.New(w.Client, cfg.Temporal.TaskQueue, w.options(version, onFatalError))
+	if err := w.worker.Start(); err != nil {
+		w.Client.Close()
+		return nil, fmt.Errorf("failed to start Temporal worker: %w", err)
+	}
+
+	// Don't wait for the caller to get to [Worker.Stop]: it may be busy shutting down other things first.
+	w.unwatch = context.AfterFunc(ctx, w.worker.Stop)
+	return w, nil
+}
+
+// options returns the Temporal SDK options of the worker. [StartWorker]
+// describes the effects of the given version and fatal error function.
+func (w *Worker) options(version string, onFatalError func(error)) worker.Options {
+	opts := worker.Options{
+		WorkerStopTimeout: StopTimeout,
+		OnFatalError: func(err error) {
+			w.fatal.Store(&err) // First, so [Worker.Stop] returns it to whoever reacts to the notification below.
+			if onFatalError != nil {
+				onFatalError(err)
+			}
+		},
+	}
 	if version != "" {
 		opts.DeploymentOptions = worker.DeploymentOptions{
 			UseVersioning: true,
@@ -58,14 +112,28 @@ func RunWorker(ctx context.Context, cfg *config.Details, version string) error {
 			DefaultVersioningBehavior: workflow.VersioningBehaviorAutoUpgrade,
 		}
 	}
-	w := worker.New(cli, cfg.Temporal.TaskQueue, opts)
+	return opts
+}
 
-	interrupt := make(chan any, 1)
-	stop := context.AfterFunc(ctx, func() { interrupt <- context.Cause(ctx) })
-	defer stop()
+// Stop shuts down the worker gracefully and closes its connection to the Temporal server. It blocks until
+// both are done: the worker waits for its in-flight tasks to finish, and cancels those that take too long
+// (see [StopTimeout]). If the worker is already shutting down, because the context that [StartWorker] received
+// is done, this waits for that shutdown. It returns the fatal error that made the worker stop by itself, if any.
+//
+// It is safe to call more than once, even concurrently: every call
+// waits for the same shutdown, and returns the same result.
+func (w *Worker) Stop() error {
+	w.stop.Do(func() {
+		if w.worker == nil {
+			return // Shutdown requested before connecting to Temporal, so there's nothing to stop.
+		}
+		w.unwatch()
+		w.worker.Stop() // Waits for a shutdown that is already in progress, instead of starting a second one.
+		w.Client.Close()
+	})
 
-	if err := w.Run(interrupt); err != nil {
-		return fmt.Errorf("failed to run Temporal worker: %w", err)
+	if err := w.fatal.Load(); err != nil {
+		return fmt.Errorf("fatal Temporal worker error: %w", *err)
 	}
 	return nil
 }

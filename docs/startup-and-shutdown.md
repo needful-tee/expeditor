@@ -1,0 +1,115 @@
+# Startup and Shutdown
+
+This document describes how the `expo` process starts, what makes it stop, and in which order it shuts its components down. The code is in [`cmd/expo/main.go`](../cmd/expo/main.go), [`pkg/temporal/worker.go`](../pkg/temporal/worker.go), and [`pkg/http/server.go`](../pkg/http/server.go).
+
+The process has three long-lived components:
+
+- **Temporal client:** connection to a Temporal server, used by the other components.
+- **Temporal worker:** polls a Temporal task queue and runs workflow and activity tasks.
+- **HTTP webhook:** receives event notifications from third parties, and dispatches them to the Temporal task queue _(not implemented yet)_.
+
+The order of both flows follows one rule: the HTTP webhook runs only while the connection to Temporal is up. It starts after the worker connects, and stops before that connection closes.
+
+## Startup
+
+```mermaid
+flowchart TD
+    init[Process initializations] -- error --> stderr([Print error & exit])
+    init --> dial[Connect to Temporal server]
+
+    dial -- error --> fatal([Log error & exit])
+    dial --> worker[Start Temporal worker]
+
+    worker -- error --> fatal
+    worker --> webhook[Run HTTP webhook]
+
+    webhook -- error --> stopworker[Stop Temporal worker]
+    stopworker --> fatal
+    webhook --> running([Running])
+```
+
+1. **Initializations before logging:** Go build info, CLI flags, and the TOML configuration file. Errors go to STDERR as plain text (`Error: ...`), and the process exits with status 1, or with status 2 for bad flags or stray arguments.
+2. **Logging initialization:** from here on, errors are log records, so they honor the `--debug` and `--json` CLI flags.
+3. **Signals:** the first SIGINT or SIGTERM cancels the root context. Every later step observes that context.
+4. **Temporal worker (`temporal.StartWorker`):** connects to the Temporal server, starts the worker, and returns. It doesn't retry: if the server is unreachable, the process exits with status 1, and its supervisor is expected to restart it.
+5. **HTTP webhook (`http.RunWebhook`):** loads the TLS certificate and private key, if they are configured, listens on the configured address, and blocks until a shutdown is requested or the server fails. If it can't load them or can't listen, the worker is stopped before the process exits.
+
+A shutdown request during startup is not an error: the step in progress is abandoned, the steps after it see a canceled context and return right away, and the process exits with status 0.
+
+## What Triggers a Shutdown
+
+| Trigger | Logged cause | Exit status |
+| --- | --- | --- |
+| SIGINT or SIGTERM | Signal name | 0 |
+| Fatal error from Temporal worker (e.g., namespace deleted) | Error string | 1 |
+| HTTP webhook failure (e.g., broken listener, unusable TLS certificate) | None, the error is logged | 1 |
+
+The first two triggers cancel the root context right away, so the shutdown flow below is the same for both. A fatal error also makes the worker stop by itself.
+
+A failure of the HTTP webhook means that the server stopped by itself and can't accept connections anymore. `http.RunWebhook` shuts down the server as in the flow below, so in-flight requests still get their grace period, and returns the error. Only then does `main` cancel the root context, and the flow continues from there: the worker stops, and the process exits.
+
+A lost connection to the Temporal server is not a trigger. Unlike an unreachable server at startup, it doesn't make the process exit: the Temporal client keeps trying to reconnect indefinitely, the worker logs warnings in the meantime, and it resumes polling when the server is reachable again. The HTTP webhook keeps running throughout.
+
+Once the root context is done, for any of these reasons, SIGINT and SIGTERM get their default behavior back: a signal during a shutdown kills the process immediately.
+
+## Shutdown
+
+```mermaid
+sequenceDiagram
+    participant OS
+    participant main as main()
+    participant webhook as HTTP webhook
+    participant Worker as Temporal worker
+
+    OS->>main: SIGINT or SIGTERM
+    Note over main: Cancel the root context
+
+    par
+        main-->>Worker: Root context is done
+        Note over Worker: Stop polling for tasks,<br/>notify the server (RPCTimeout),<br/>wait for in-flight tasks (StopTimeout),<br/>cancel activity contexts
+    and
+        main-->>webhook: Root context is done
+        Note over webhook: Stop accepting connections,<br/>close idle connections
+
+        alt All in-flight requests finish within ShutdownTimeout
+            webhook->>main: Return
+        else ShutdownTimeout elapses before all requests finish
+            Note over webhook: Cancel the contexts of in-flight requests,<br/>close their connections, log a warning
+            webhook->>main: Return
+        end
+    end
+
+    main->>Worker: Stop
+    Note over Worker: Finish stopping,<br/>close the Temporal connection
+    Worker->>main: Fatal error, if there was one
+    main->>OS: Process exit
+```
+
+1. **HTTP webhook and Temporal worker together.** Both start shutting down as soon as the root context is done.
+   - **HTTP webhook:** it stops accepting connections, and gives in-flight requests a grace period to finish. Request contexts are detached from the root context (`context.WithoutCancel`): a signal doesn't cancel them, only the end of the grace period does.
+   - **Temporal worker:** it watches the context that `temporal.StartWorker` received. It stops polling for tasks, and gives in-flight tasks time to finish. It takes no new tasks during the HTTP grace period: whatever in-flight requests still dispatch waits in the task queue for another worker, or for the next run of this one.
+2. **Temporal connection last.** In-flight HTTP requests may still need Temporal, so the connection outlives the HTTP webhook: `Worker.Stop` closes it after the webhook has returned and the worker has stopped.
+3. **Exit.** The status is 0 unless the worker reported a fatal error or the HTTP webhook failed. Requests or tasks that were aborted because they ran out of time don't change the exit status.
+
+## Timeouts
+
+| Constant | Value | What it bounds |
+| --- | --- | --- |
+| `http.ReadHeaderTimeout` | 1s | Reading the headers of a request |
+| `http.ReadTimeout` | 2s | Reading a whole request, headers and body |
+| `http.WriteTimeout` | 3s | From the end of a request's headers until its response is fully written |
+| `http.IdleTimeout` | 60s | Waiting for the next request on a keep-alive connection |
+| `http.DispatchTimeout` | 1s | Waiting for Temporal's response while handling a request |
+| `http.ShutdownTimeout` | 5s | The grace period of in-flight HTTP requests during a shutdown |
+| `temporal.RPCTimeout` | 10s | A call to the Temporal server, except long polls |
+| `temporal.StopTimeout` | 6s | Waiting for in-flight Temporal tasks during a shutdown |
+
+Notes on the last three:
+
+- The HTTP webhook and the Temporal worker shut down at the same time, so a shutdown takes as long as the slower of the two, not their sum.
+- Before the Temporal SDK stops its internal workers, it notifies the server that the worker is shutting down. That call takes up to `RPCTimeout` when the server is slow or unreachable.
+- The Temporal SDK then applies `StopTimeout` separately to each of its internal workers (workflow, local activity, and activity), one after the other. With stuck tasks of all three kinds, this takes three times that long.
+- The worst case with the values above is the larger of 5s and 10s + 3 × 6s, i.e. 28s.
+- That must stay below the time that the runtime environment allows between SIGTERM and SIGKILL. Otherwise the process is killed in the middle of its shutdown.
+  - Kubernetes allows 30 seconds by default.
+  - Docker allows only 10 seconds by default: raise it to at least 30 (`--stop-timeout`, or `stop_grace_period` in Compose).
