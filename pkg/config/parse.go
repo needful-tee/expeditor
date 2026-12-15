@@ -7,23 +7,30 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
 	"syscall"
 
 	"github.com/pelletier/go-toml/v2"
-	"go.temporal.io/sdk/client"
 )
 
 // DefaultFilePath is the default path to the TOML configuration file.
 var DefaultFilePath = filepath.Join("config", "expo.toml")
 
-// DefaultTaskQueue is the default task queue for Expeditor's Temporal workers.
-const DefaultTaskQueue = "expeditor"
-
 type (
 	// Details parsed from the TOML configuration file.
 	Details struct {
-		Temporal Temporal `toml:"temporal"`
+		Webhook   Webhook        `toml:"webhook"`
+		Bitbucket map[string]any `toml:"bitbucket"` // TBD.
+		GitHub    map[string]any `toml:"github"`    // TBD.
+		Slack     map[string]any `toml:"slack"`     // TBD.
+		Temporal  Temporal       `toml:"temporal"`
+	}
+
+	// Webhook holds the configuration details of the HTTP webhook.
+	Webhook struct {
+		Address     string `toml:"address"`
+		TLSCertFile string `toml:"tls_cert_file"`
+		TLSKeyFile  string `toml:"tls_key_file"`
+		H2C         bool   `toml:"h2c"`
 	}
 
 	// Temporal holds the configuration details of the Temporal worker.
@@ -37,7 +44,8 @@ type (
 
 // ParseFile parses the TOML configuration file at the given path and returns its contents.
 // A file that doesn't exist is an error only if it's required, i.e. if the user specified
-// its path explicitly. Otherwise, this function returns the default configuration.
+// its path explicitly. Otherwise, this function returns an empty configuration.
+// Defaults and validation are implemented per package and applied afterwards.
 func ParseFile(path string, mustExist bool) (*Details, error) {
 	if path == "" {
 		return nil, errors.New("config file path can't be empty if specified") // [filepath.Clean] would turn it into ".".
@@ -47,7 +55,7 @@ func ParseFile(path string, mustExist bool) (*Details, error) {
 	f, err := os.Open(path) //gosec:disable G304 // Modifiable by design.
 	switch {
 	case !mustExist && errors.Is(err, os.ErrNotExist):
-		return checkDetails(&Details{}) // Rely only on default values.
+		return &Details{}, nil // Rely only on default values.
 	case err != nil:
 		return nil, err
 	}
@@ -65,23 +73,6 @@ func ParseFile(path string, mustExist bool) (*Details, error) {
 	cfg := new(Details)
 	if err := toml.NewDecoder(f).DisallowUnknownFields().Decode(cfg); err != nil {
 		return nil, newParseError(path, err)
-	}
-
-	return checkDetails(cfg)
-}
-
-func checkDetails(cfg *Details) (*Details, error) {
-	if cfg.Temporal.Address == "" {
-		cfg.Temporal.Address = client.DefaultHostPort
-	}
-	if cfg.Temporal.Namespace == "" {
-		cfg.Temporal.Namespace = client.DefaultNamespace
-	}
-	if cfg.Temporal.TaskQueue == "" {
-		cfg.Temporal.TaskQueue = DefaultTaskQueue
-	}
-	if strings.HasPrefix(cfg.Temporal.TaskQueue, "__temporal_") {
-		return nil, fmt.Errorf("invalid Temporal task queue: the prefix %q is reserved", "__temporal_")
 	}
 	return cfg, nil
 }

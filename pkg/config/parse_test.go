@@ -11,30 +11,35 @@ import (
 	"testing"
 
 	"github.com/pelletier/go-toml/v2"
-	"go.temporal.io/sdk/client"
 
 	"needful-t.ee/expeditor/pkg/config"
 )
 
 const validTOML = `
-[temporal]
+[webhook]
 address = "localhost:1234"
+tls_cert_file = "cert.pem"
+tls_key_file = "key.pem"
+h2c = true
+
+[temporal]
+address = "localhost:5678"
 namespace = "custom_ns"
 task_queue = "custom_tq"
 no_version = true
 `
 
 func TestParseFile(t *testing.T) {
-	defaults := &config.Details{
-		Temporal: config.Temporal{
-			Address:   client.DefaultHostPort,
-			Namespace: client.DefaultNamespace,
-			TaskQueue: config.DefaultTaskQueue,
-		},
-	}
+	// Default values and validation aren't this package's job: see the "CheckConfig" functions of the other packages.
 	custom := &config.Details{
+		Webhook: config.Webhook{
+			Address:     "localhost:1234",
+			TLSCertFile: "cert.pem",
+			TLSKeyFile:  "key.pem",
+			H2C:         true, // Invalid with TLS, but parsing doesn't validate.
+		},
 		Temporal: config.Temporal{
-			Address:   "localhost:1234",
+			Address:   "localhost:5678",
 			Namespace: "custom_ns",
 			TaskQueue: "custom_tq",
 			NoVersion: true,
@@ -54,7 +59,7 @@ func TestParseFile(t *testing.T) {
 		{
 			name: "optional_default_file_not_found",
 			path: config.DefaultFilePath,
-			want: defaults,
+			want: &config.Details{},
 		},
 		{
 			name: "optional_default_file_found",
@@ -117,15 +122,9 @@ func TestParseFile(t *testing.T) {
 			wantErr: func(err error) bool { return errors.As(err, new(*toml.DecodeError)) },
 		},
 		{
-			name:    "reserved_task_queue",
-			file:    "reserved.toml",
-			data:    "[temporal]\ntask_queue = \"__temporal_kaboom\"\n",
-			wantErr: func(err error) bool { return err != nil },
-		},
-		{
 			name: "valid_empty_file",
 			file: "empty.toml",
-			want: defaults,
+			want: &config.Details{},
 		},
 		{
 			name: "valid_partial_file",
@@ -133,9 +132,7 @@ func TestParseFile(t *testing.T) {
 			data: "[temporal]\nnamespace = \"custom\"\n",
 			want: &config.Details{
 				Temporal: config.Temporal{
-					Address:   client.DefaultHostPort,
 					Namespace: "custom",
-					TaskQueue: config.DefaultTaskQueue,
 				},
 			},
 		},

@@ -1,10 +1,13 @@
 package logger
 
 import (
+	"context"
 	"log/slog"
 	"os"
+	"runtime"
 	"runtime/debug"
 	"strings"
+	"time"
 
 	"github.com/lmittmann/tint"
 )
@@ -47,4 +50,19 @@ func buildAttrs(info *debug.BuildInfo) []any {
 		}
 	}
 	return attrs
+}
+
+// Fatal logs an error message with the given attributes and exits the program with status 1.
+func Fatal(ctx context.Context, msg string, err error, attrs ...slog.Attr) {
+	var pcs [1]uintptr
+	runtime.Callers(2, pcs[:]) // Discard wrapper frames (runtime.Callers and Fatal).
+
+	r := slog.NewRecord(time.Now(), slog.LevelError, msg, pcs[0])
+	if err != nil {
+		r.AddAttrs(slog.Any("error", err))
+	}
+	r.AddAttrs(attrs...)
+
+	_ = FromContext(ctx).Handler().Handle(ctx, r)
+	os.Exit(1)
 }
