@@ -22,7 +22,7 @@ func FromContext(ctx context.Context) *slog.Logger {
 		return slog.Default()
 	}
 	ctxLogger, ok := ctx.Value(ctxLoggerKey).(*slog.Logger)
-	if !ok {
+	if !ok || ctxLogger == nil {
 		return slog.Default()
 	}
 	return ctxLogger

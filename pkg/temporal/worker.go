@@ -19,18 +19,23 @@ import (
 )
 
 const (
-	// RPCTimeout limits every call to the Temporal server, except long polls. It is the Temporal SDK's default
-	// value, set explicitly because the shutdown budget depends on it: a worker that stops notifies the server
-	// first, and waits this long for the answer when the server is slow or unreachable (see [StopTimeout]).
-	RPCTimeout = 10 * time.Second
+	// RPCTimeout sets the value of [client.Options.RPCTimeout] (Temporal SDK default = 10 seconds).
+	// This affects shutdowns too: a worker that stops notifies the server once or twice, and waits
+	// this long for each answer when the server is slow or unreachable. See [StopTimeout]
+	// to understand how the two timeouts add up to the expected worst case of a shutdown.
+	RPCTimeout = 9 * time.Second
 
-	// StopTimeout is how long a worker waits for its in-flight tasks to finish during a graceful shutdown,
-	// before it cancels them (the Temporal SDK's default is not to wait at all). The SDK applies it to each
-	// of its internal workers (workflow, local activity, activity) one after the other, and only after it
-	// has notified the server (see [RPCTimeout]). So stopping a worker may take [RPCTimeout] plus 3 times
-	// this long, which must be shorter than the time that the runtime environment allows before it kills
-	// the process (30 seconds by default in Kubernetes). See the budget in docs/startup-and-shutdown.md.
-	StopTimeout = 6 * time.Second
+	// StopTimeout is how long a worker waits for its in-flight tasks to finish during a graceful
+	// shutdown, before it cancels them (the Temporal SDK's default is not to wait at all).
+	//
+	// The expected worst case of stopping a worker is: 2*[RPCTimeout] + 2*[StopTimeout]. The SDK applies this timeout
+	// to each of its internal workers in turn. When the server doesn't answer, the workflow and activity workers both
+	// wait this long for their polls, even when they are idle. Local activities are rare and fast, so they don't count.
+	//
+	// That worst case should be shorter than the time that the runtime environment allows before it kills
+	// the process (e.g., 30 seconds by default in Kubernetes). This is a guideline, not a guarantee:
+	// see the "Timeouts" section in docs/startup-and-shutdown.md.
+	StopTimeout = 5 * time.Second
 )
 
 // Worker is a started Temporal worker, together with its connection to the Temporal server.
@@ -46,15 +51,14 @@ type Worker struct {
 // StartWorker connects to the Temporal server in the given configuration, starts a worker on its task queue,
 // and returns without waiting for it to stop. The caller must call [Worker.Stop] to shut it down gracefully.
 //
-// The given context limits the connection attempt. If it's already done before the connection is established,
-// this function reports no error, and returns a worker that never started but is safe to stop. Afterwards,
-// the same context requests a shutdown: as soon as it's done, the worker stops polling for tasks and waits
-// for its in-flight ones (see [StopTimeout]). Its connection stays open until [Worker.Stop], so that
-// others can still use [Worker.Client] in the meantime (e.g., in-flight HTTP requests).
+// The given context is used to request a shutdown. If it's done before the connection to Temporal is established,
+// this function reports no error and returns a worker that never started but is safe to stop. When the context is
+// done after startup, the worker stops polling for tasks and waits for in-flight tasks to complete ([StopTimeout]).
+// Its connection stays open until [Worker.Stop], so that others can still use [Worker.Client] in the meantime.
 //
 // A non-empty version enables Worker Versioning: the worker reports it as its build ID in the "expeditor" Worker
 // Deployment, and receives tasks only after that version is set as the deployment's current (or ramping) one.
-// An empty version runs an unversioned worker, which receives tasks right away (e.g., for local development).
+// An empty version runs an unversioned worker, which receives tasks right away (usually for local development).
 //
 // A fatal error (e.g., the worker's namespace is deleted) makes the worker stop by itself. It then
 // passes that error to the given function, unless it is nil, and [Worker.Stop] returns that error too.
@@ -72,9 +76,9 @@ func StartWorker(ctx context.Context, cfg *config.Details, version string, onFat
 	})
 	if err != nil {
 		if ctx.Err() == nil {
-			return nil, fmt.Errorf("failed to dial Temporal: %w", err)
+			return nil, fmt.Errorf("failed to connect to Temporal: %w", err)
 		}
-		// A shutdown request at any startup phase is a graceful shutdown, not a failure.
+		// A shutdown request that interrupts the connection attempt is a graceful shutdown, not a failure.
 		l.Info("shutdown requested before connecting to Temporal", slog.Any("cause", context.Cause(ctx)))
 		return w, nil
 	}
@@ -115,13 +119,11 @@ func (w *Worker) options(version string, onFatalError func(error)) worker.Option
 	return opts
 }
 
-// Stop shuts down the worker gracefully and closes its connection to the Temporal server. It blocks until
-// both are done: the worker waits for its in-flight tasks to finish, and cancels those that take too long
-// (see [StopTimeout]). If the worker is already shutting down, because the context that [StartWorker] received
-// is done, this waits for that shutdown. It returns the fatal error that made the worker stop by itself, if any.
-//
-// It is safe to call more than once, even concurrently: every call
-// waits for the same shutdown, and returns the same result.
+// Stop shuts down the worker gracefully and closes its connection to the Temporal server. It blocks until both are
+// done: the worker waits for its in-flight tasks to finish, and cancels those that take too long (see [StopTimeout]).
+// If the worker is already shutting down because the context that [StartWorker] received is done, this waits for
+// that shutdown. It returns the fatal error that made the worker stop by itself, if any. It is safe to call
+// more than once, even concurrently: every call waits for the same shutdown, and returns the same result.
 func (w *Worker) Stop() error {
 	w.stop.Do(func() {
 		if w.worker == nil {

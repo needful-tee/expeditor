@@ -173,7 +173,7 @@ func TestStartWorkerDialError(t *testing.T) {
 	w, err := temporal.StartWorker(ctx, cfg, "test", nil)
 	if err == nil {
 		_ = w.Stop()
-		t.Errorf("StartWorker() error = nil, want %q", "failed to dial Temporal")
+		t.Errorf("StartWorker() error = nil, want %q", "failed to connect to Temporal")
 	}
 }
 

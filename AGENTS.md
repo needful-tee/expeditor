@@ -37,9 +37,9 @@ Rules for code that takes part in these flows:
 
 - Only `cmd/expo` exits the process: with `Error: ...` on STDERR before `logger.InitSlogDefault`, and with `logger.Fatal` after it, so that errors honor `--json`. Everything else returns errors: no `os.Exit`, `logger.Fatal`, or `panic`.
 - Failing fast at startup is intended. Don't add retry loops (e.g., around the Temporal dial): the supervisor restarts the process.
-- A long-lived component is controlled by a `context.Context`: it starts shutting down when the context is done, and reports the outcome as an error or nil. It either blocks until the shutdown is complete (`http.RunWebhook`), or returns once it runs and has a `Stop` method that waits for the shutdown and returns the outcome (`temporal.StartWorker`, `Worker.Stop`). A shutdown request during startup is not an error.
+- A long-lived component is controlled by a `context.Context`: it starts shutting down when the context is done, and reports the outcome as an error or nil. It either blocks until the shutdown is complete (`http.RunWebhook`), or returns once it runs and has a `Stop` method that waits for the shutdown and returns the outcome (`temporal.StartWorker`, `Worker.Stop`). A shutdown request that interrupts the startup (e.g., the Temporal dial) is not an error. This is best effort: don't add logic or tests for rarer races, such as a request that coincides with another startup failure.
 - Anything started in a goroutine must be stopped and waited for before its owner returns.
-- A new or changed timeout must fit the shutdown budget in the document's [Timeouts](./docs/startup-and-shutdown.md#timeouts) section. `TestShutdownBudget` (in `pkg/temporal`) checks the worker's side of it.
+- A new or changed timeout should keep the expected worst case of a shutdown, in the document's [Timeouts](./docs/startup-and-shutdown.md#timeouts) section, below the limit of the runtime environment. `TestShutdownBudget` (in `pkg/temporal`) checks the worker's side of it. This is a guideline, not a guarantee: don't enforce it with a forced exit, because the runtime environment already kills a process that takes too long.
 
 ## Configuration
 
