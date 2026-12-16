@@ -19,18 +19,23 @@ import (
 )
 
 const (
-	// RPCTimeout limits every call to the Temporal server, including its retries, except long polls (the Temporal
-	// SDK's default is 10 seconds). A shutdown depends on it too: a worker that stops notifies the server, up to
-	// twice, and waits this long for each answer when the server is slow or unreachable (see [StopTimeout]).
-	RPCTimeout = 5 * time.Second
+	// RPCTimeout sets the value of [client.Options.RPCTimeout] (Temporal SDK default = 10 seconds).
+	// This affects shutdowns too: a worker that stops notifies the server once or twice, and waits
+	// this long for each answer when the server is slow or unreachable. See [StopTimeout]
+	// to understand how the two timeouts add up to the expected worst case of a shutdown.
+	RPCTimeout = 9 * time.Second
 
-	// StopTimeout is how long a worker waits for its in-flight tasks to finish during a graceful shutdown,
-	// before it cancels them (the Temporal SDK's default is not to wait at all). The SDK applies it to each
-	// of its internal workers (workflow, local activity, activity) one after the other, between its notifications
-	// to the server (see [RPCTimeout]). The expected worst case of all that should be shorter than the time that
-	// the runtime environment allows before it kills the process (30 seconds by default in Kubernetes).
-	// This is a guideline, not a guarantee: see the "Timeouts" section of docs/startup-and-shutdown.md.
-	StopTimeout = 6 * time.Second
+	// StopTimeout is how long a worker waits for its in-flight tasks to finish during a graceful
+	// shutdown, before it cancels them (the Temporal SDK's default is not to wait at all).
+	//
+	// The expected worst case of stopping a worker is: 2*[RPCTimeout] + [StopTimeout]. This timeout counts
+	// only once, although the SDK applies it to each of its internal workers, because only activities are
+	// expected to outlast it: workflow tasks take milliseconds, and local activities are rare and fast.
+	//
+	// That worst case should be shorter than the time that the runtime environment allows before it kills
+	// the process (e.g., 30 seconds by default in Kubernetes). This is a guideline, not a guarantee:
+	// see the "Timeouts" section in docs/startup-and-shutdown.md.
+	StopTimeout = 5 * time.Second
 )
 
 // Worker is a started Temporal worker, together with its connection to the Temporal server.
@@ -114,11 +119,11 @@ func (w *Worker) options(version string, onFatalError func(error)) worker.Option
 	return opts
 }
 
-// Stop shuts down the worker gracefully and closes its connection to the Temporal server. It blocks
-// until both are done: the worker waits for its in-flight tasks to finish, and cancels those that
-// take too long (see [StopTimeout]). If the worker is already shutting down because the context
-// that [StartWorker] received is done, we wait for that shutdown. It returns the fatal error that
-// made the worker stop by itself, if any. It is safe to call more than once, even concurrently.
+// Stop shuts down the worker gracefully and closes its connection to the Temporal server. It blocks until both are
+// done: the worker waits for its in-flight tasks to finish, and cancels those that take too long (see [StopTimeout]).
+// If the worker is already shutting down because the context that [StartWorker] received is done, this waits for
+// that shutdown. It returns the fatal error that made the worker stop by itself, if any. It is safe to call
+// more than once, even concurrently: every call waits for the same shutdown, and returns the same result.
 func (w *Worker) Stop() error {
 	w.stop.Do(func() {
 		if w.worker == nil {

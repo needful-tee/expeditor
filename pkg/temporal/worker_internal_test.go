@@ -6,17 +6,17 @@ import (
 	"time"
 )
 
-// TestShutdownBudget checks that the expected worst case of stopping a worker fits the time that Kubernetes
-// allows by default between SIGTERM and SIGKILL. This is a guideline, not a guarantee: the "Timeouts"
-// section of docs/startup-and-shutdown.md explains what the expected worst case leaves out.
+// TestShutdownBudget checks that the expected worst case of stopping a worker fits the time that
+// Kubernetes allows by default between SIGTERM and SIGKILL. This is a guideline, not a guarantee:
+// the "Timeouts" section in docs/startup-and-shutdown.md explains what the expected worst case counts.
 func TestShutdownBudget(t *testing.T) {
 	t.Parallel()
 
 	const limit = 30 * time.Second
 
-	// The SDK notifies the server up to twice. In between, it stops its workflow, local activity,
-	// and activity workers in turn, and at most two of them are expected to take their whole timeout.
-	if expected := 2*RPCTimeout + 2*StopTimeout; expected >= limit {
+	// The SDK notifies the server up to twice. In between, it stops its internal workers in turn, and
+	// only the activity worker is expected to take its whole timeout: workflow tasks take milliseconds.
+	if expected := 2*RPCTimeout + StopTimeout; expected >= limit {
 		t.Errorf("stopping a worker is expected to take up to %s, want less than %s", expected, limit)
 	}
 }
