@@ -28,9 +28,9 @@ const (
 	// StopTimeout is how long a worker waits for its in-flight tasks to finish during a graceful
 	// shutdown, before it cancels them (the Temporal SDK's default is not to wait at all).
 	//
-	// The expected worst case of stopping a worker is: 2*[RPCTimeout] + [StopTimeout]. This timeout counts
-	// only once, although the SDK applies it to each of its internal workers, because only activities are
-	// expected to outlast it: workflow tasks take milliseconds, and local activities are rare and fast.
+	// The expected worst case of stopping a worker is: 2*[RPCTimeout] + 2*[StopTimeout]. The SDK applies this timeout
+	// to each of its internal workers in turn. When the server doesn't answer, the workflow and activity workers both
+	// wait this long for their polls, even when they are idle. Local activities are rare and fast, so they don't count.
 	//
 	// That worst case should be shorter than the time that the runtime environment allows before it kills
 	// the process (e.g., 30 seconds by default in Kubernetes). This is a guideline, not a guarantee:

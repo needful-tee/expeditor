@@ -108,14 +108,13 @@ Notes on the last three:
 
 - The HTTP webhook and the Temporal worker shut down at the same time, so a shutdown takes as long as the slower of the two, not their sum.
 - The Temporal SDK notifies the server that the worker is shutting down: once before it stops its internal workers, and once more after that if the server supports worker commands. Each call takes up to `RPCTimeout` when the server is slow or unreachable.
-- In between, the SDK applies `StopTimeout` separately to each of its internal workers (workflow, activity, and local activity), one after the other.
+- In between, the SDK applies `StopTimeout` separately to each of its internal workers (workflow, local activity, and activity), one after the other.
   - One whose tasks outlast it takes that long. So does one that still waits for the server to answer its poll (workflow and activity only).
-- The expected worst case of a shutdown counts both notifications, and only one of the three internal workers: the activity worker.
-  - This assumes that only activities might outlast `StopTimeout`:
-    - Workflow tasks take milliseconds regardless of the total duration of their workflows.
-    - Local activities in this worker are rare and fast, as a design principle.
-  - Resulting calculation: `max(ShutdownTimeout, 2*RPCTimeout + StopTimeout) = max(5s, 2*9s + 5s) = 23s`.
-- This is a guideline, not a guarantee: Expeditor doesn't force an exit when a shutdown takes longer, e.g. 28s when a second internal worker uses up its timeout too.
+- The expected worst case of a shutdown counts both notifications, and two of the three internal workers: workflow and activity.
+  - When the server doesn't answer during a shutdown, both notifications take their whole `RPCTimeout`. The workflow and activity workers then also wait their whole `StopTimeout` for the server to answer their polls, even when they are idle.
+  - Local activities in this worker are rare and fast, as a design principle, so the local activity worker isn't counted.
+  - Resulting calculation: `max(ShutdownTimeout, 2*RPCTimeout + 2*StopTimeout) = max(5s, 2*9s + 2*5s) = 28s`.
+- This is a guideline, not a guarantee: Expeditor doesn't force an exit when a shutdown takes longer, e.g. 33s when a local activity uses up its timeout too.
 - The expected worst case should stay below the time that the runtime environment allows between SIGTERM and SIGKILL. Otherwise the environment kills the process in the middle of its shutdown.
   - Kubernetes allows 30 seconds by default.
   - Docker allows only 10 seconds by default: raise it to at least 30 (`--stop-timeout`, or `stop_grace_period` in Compose).

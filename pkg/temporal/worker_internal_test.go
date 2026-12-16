@@ -14,9 +14,9 @@ func TestShutdownBudget(t *testing.T) {
 
 	const limit = 30 * time.Second
 
-	// The SDK notifies the server up to twice. In between, it stops its internal workers in turn, and
-	// only the activity worker is expected to take its whole timeout: workflow tasks take milliseconds.
-	if expected := 2*RPCTimeout + StopTimeout; expected >= limit {
+	// The SDK notifies the server up to twice. In between, it stops its internal workers in turn. When the server
+	// doesn't answer, the workflow and activity workers wait their whole timeout for their polls, even when idle.
+	if expected := 2*RPCTimeout + 2*StopTimeout; expected >= limit {
 		t.Errorf("stopping a worker is expected to take up to %s, want less than %s", expected, limit)
 	}
 }
