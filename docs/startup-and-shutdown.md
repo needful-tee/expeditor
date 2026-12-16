@@ -34,7 +34,7 @@ flowchart TD
 4. **Temporal worker (`temporal.StartWorker`):** connects to the Temporal server, starts the worker, and returns. It doesn't retry: if the server is unreachable, the process exits with status 1, and its supervisor is expected to restart it.
 5. **HTTP webhook (`http.RunWebhook`):** loads the TLS certificate and private key, if they are configured, listens on the configured address, and blocks until a shutdown is requested or the server fails. If it can't load them or can't listen, the worker is stopped before the process exits.
 
-A shutdown request during startup is not an error: the step in progress is abandoned, the steps after it see a canceled context and return right away, and the process exits with status 0.
+A shutdown request during startup is normally not an error: a connection attempt in progress is abandoned, the steps after it see a canceled context and return right away, and the process exits with status 0. This is best effort. The Temporal SDK ignores the context while the worker starts, so that step runs to its end, and if it fails, the process still exits with status 1.
 
 ## What Triggers a Shutdown
 
@@ -101,15 +101,16 @@ sequenceDiagram
 | `http.IdleTimeout` | 60s | Waiting for the next request on a keep-alive connection |
 | `http.DispatchTimeout` | 1s | Waiting for Temporal's response while handling a request |
 | `http.ShutdownTimeout` | 5s | The grace period of in-flight HTTP requests during a shutdown |
-| `temporal.RPCTimeout` | 10s | A call to the Temporal server, except long polls |
+| `temporal.RPCTimeout` | 5s | A call to the Temporal server, including its retries,<br>except long polls (the Temporal SDK's default is 10s) |
 | `temporal.StopTimeout` | 6s | Waiting for in-flight Temporal tasks during a shutdown |
 
 Notes on the last three:
 
 - The HTTP webhook and the Temporal worker shut down at the same time, so a shutdown takes as long as the slower of the two, not their sum.
-- Before the Temporal SDK stops its internal workers, it notifies the server that the worker is shutting down. That call takes up to `RPCTimeout` when the server is slow or unreachable.
-- The Temporal SDK then applies `StopTimeout` separately to each of its internal workers (workflow, local activity, and activity), one after the other. With stuck tasks of all three kinds, this takes three times that long.
-- The worst case with the values above is the larger of 5s and 10s + 3 × 6s, i.e. 28s.
-- That must stay below the time that the runtime environment allows between SIGTERM and SIGKILL. Otherwise the process is killed in the middle of its shutdown.
+- The Temporal SDK notifies the server that the worker is shutting down: once before it stops its internal workers, and once more after that if the server supports worker commands. Each call takes up to `RPCTimeout` when the server is slow or unreachable.
+- In between, the SDK applies `StopTimeout` separately to each of its internal workers (workflow, local activity, and activity), one after the other. One with stuck tasks takes that long. So does one that still waits for the server to answer its poll (workflow and activity only).
+- The expected worst case counts both notifications, and two of the three internal workers: local activities are rare and short, so stuck tasks of all three kinds at once aren't realistic. With the values above, it is the larger of 5s and 2 × 5s + 2 × 6s, i.e. 22s.
+- This is a guideline, not a guarantee. A shutdown can take longer, e.g. 28s if all three internal workers take their whole timeout, and Expeditor doesn't force an exit when it does.
+- The expected worst case should stay below the time that the runtime environment allows between SIGTERM and SIGKILL. Otherwise the environment kills the process in the middle of its shutdown.
   - Kubernetes allows 30 seconds by default.
   - Docker allows only 10 seconds by default: raise it to at least 30 (`--stop-timeout`, or `stop_grace_period` in Compose).
