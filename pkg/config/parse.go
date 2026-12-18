@@ -18,11 +18,8 @@ var DefaultFilePath = filepath.Join("config", "expo.toml")
 type (
 	// Details parsed from the TOML configuration file.
 	Details struct {
-		Webhook   Webhook        `toml:"webhook"`
-		Bitbucket map[string]any `toml:"bitbucket"` // TBD.
-		GitHub    map[string]any `toml:"github"`    // TBD.
-		Slack     map[string]any `toml:"slack"`     // TBD.
-		Temporal  Temporal       `toml:"temporal"`
+		Webhook  Webhook  `toml:"webhook"`
+		Temporal Temporal `toml:"temporal"`
 	}
 
 	// Webhook holds the configuration details of the HTTP webhook.

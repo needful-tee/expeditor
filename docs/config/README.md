@@ -11,8 +11,6 @@ Expeditor recognizes the following sections. They are all optional, and each one
 - [`[webhook]`](./webhook.md) - the HTTP webhook that receives event notifications from third parties
 - [`[temporal]`](./temporal.md) - the connection to the Temporal server, and the Temporal worker
 
-The sections `[bitbucket]`, `[github]`, and `[slack]` are reserved for future use: they are accepted, but their contents are ignored for now.
-
 ## General Rules
 
 - Every section and every key is optional: a key that isn't specified gets its default value
