@@ -87,5 +87,6 @@ Rules for code that takes part in these flows:
 ## Known Temporary Gaps
 
 - The connection to the Temporal server has no TLS and no authentication, so it can't use Temporal Cloud.
+- [`docs/setup`](./docs/setup/slack/app.md) describes the target Slack setup, ahead of the code: `expo` doesn't read the `EXPO_SLACK_*` environment variables, and has no OAuth flow at startup yet.
 - Incoming third-party event notifications are not read, checked, or dispatched.
 - Temporal workflows and activities are not defined or implemented.
