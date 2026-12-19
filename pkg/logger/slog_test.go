@@ -142,11 +142,15 @@ func redirectOutput(t *testing.T) (stdout, stderr func() string) {
 
 // textValue is an [encoding.TextMarshaler] whose text doesn't show in its default format (`%+v`).
 type textValue struct {
-	text []byte
-	err  error
+	text      []byte
+	err       error
+	panicText string
 }
 
 func (v *textValue) MarshalText() ([]byte, error) {
+	if v.panicText != "" {
+		panic(v.panicText)
+	}
 	return v.text, v.err
 }
 
@@ -178,6 +182,7 @@ func TestSanitizeAttr(t *testing.T) {
 		},
 		{name: "escaped_backslash", attr: slog.String("k", `a\\x1b[2J`), want: slog.String("k", `a\\x1B[2J`)},
 		{name: "backslash_before_escape", attr: slog.String("k", `a\`+clearScreen), want: slog.String("k", `a\␛[2J`)},
+		{name: "string_with_control_characters", attr: slog.String("k", "a\rb"), want: slog.String("k", "a\rb")},
 
 		{name: "plain_error", attr: slog.Any("error", plainErr), want: slog.Any("error", plainErr)},
 		{
@@ -205,6 +210,11 @@ func TestSanitizeAttr(t *testing.T) {
 		},
 		{name: "text_marshaler_error", attr: slog.Any("k", failedText), want: slog.Any("k", failedText)},
 		{name: "text_marshaler_panic", attr: slog.Any("k", nilText), want: slog.Any("k", nilText)},
+		{
+			name: "text_marshaler_panic_with_escape_sequence",
+			attr: slog.Any("k", &textValue{panicText: "bad" + clearScreen}),
+			want: slog.String("k", "!PANIC: bad␛[2J"),
+		},
 
 		{name: "plain_message", attr: slog.String(slog.MessageKey, `say "hi"`), want: slog.String(slog.MessageKey, `say "hi"`)},
 		{
@@ -256,6 +266,7 @@ func TestSanitizeAttrInTextHandler(t *testing.T) {
 			slog.Any("error", fmt.Errorf("bad value %q: %s", s, s)),
 			slog.Group("group", slog.String("nested", "a "+s)),
 			slog.Any("text", &textValue{text: []byte("a " + s)}), slog.Any("nil_text", (*textValue)(nil)),
+			slog.Any("panic_text", &textValue{panicText: "bad value " + s}),
 		)
 	}
 

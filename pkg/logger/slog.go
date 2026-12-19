@@ -69,7 +69,7 @@ func sanitizeAttr(groups []string, a slog.Attr) slog.Attr {
 		case encoding.TextMarshaler:
 			text, ok := marshalText(v) // [tint] prefers this text to the default format.
 			if !ok {
-				return a // [tint] writes nothing on an error, and handles a panic by itself.
+				return a // [tint] writes nothing on an error.
 			}
 			s = string(text)
 		default:
@@ -89,12 +89,14 @@ func sanitizeAttr(groups []string, a slog.Attr) slog.Attr {
 	return a
 }
 
-// marshalText calls [encoding.TextMarshaler.MarshalText] like [tint] does, and
-// recovers from a panic (e.g., on a nil pointer), which [tint] handles by itself.
+// marshalText returns the text that [tint] writes for the given value: the result of
+// [encoding.TextMarshaler.MarshalText], or a description of its panic. It reports
+// false when MarshalText returns an error, because [tint] writes nothing then.
 func marshalText(m encoding.TextMarshaler) (text []byte, ok bool) {
 	defer func() {
-		if recover() != nil {
-			text, ok = nil, false
+		if r := recover(); r != nil {
+			// Like [tint] formats a panic. A nil pointer keeps this text clean, so [tint] writes "<nil>" by itself.
+			text, ok = fmt.Appendf(nil, "!PANIC: %v", r), true
 		}
 	}()
 
