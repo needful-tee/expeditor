@@ -140,6 +140,16 @@ func redirectOutput(t *testing.T) (stdout, stderr func() string) {
 	return stdout, stderr
 }
 
+// textValue is an [encoding.TextMarshaler] whose text doesn't show in its default format (`%+v`).
+type textValue struct {
+	text []byte
+	err  error
+}
+
+func (v *textValue) MarshalText() ([]byte, error) {
+	return v.text, v.err
+}
+
 func TestSanitizeAttr(t *testing.T) {
 	t.Parallel()
 
@@ -147,10 +157,15 @@ func TestSanitizeAttr(t *testing.T) {
 	source := &slog.Source{File: "file.go", Line: 1}
 	type wrapper struct{ S string }
 
+	plainText := &textValue{text: []byte("plain text")}
+	failedText := &textValue{text: []byte(clearScreen), err: errors.New("marshal error")}
+	var nilText *textValue // Its MarshalText method panics.
+
 	tests := []struct {
-		name string
-		attr slog.Attr
-		want slog.Attr
+		name   string
+		groups []string
+		attr   slog.Attr
+		want   slog.Attr
 	}{
 		{name: "plain_string", attr: slog.String("k", "plain text"), want: slog.String("k", "plain text")},
 		{name: "empty_string", attr: slog.String("k", ""), want: slog.String("k", "")},
@@ -182,6 +197,38 @@ func TestSanitizeAttr(t *testing.T) {
 			want: slog.String("k", "{S:x␛[2J}"),
 		},
 
+		{name: "plain_text_marshaler", attr: slog.Any("k", plainText), want: slog.Any("k", plainText)},
+		{
+			name: "text_marshaler_with_escape_sequence",
+			attr: slog.Any("k", &textValue{text: []byte("a" + clearScreen)}),
+			want: slog.String("k", "a␛[2J"),
+		},
+		{name: "text_marshaler_error", attr: slog.Any("k", failedText), want: slog.Any("k", failedText)},
+		{name: "text_marshaler_panic", attr: slog.Any("k", nilText), want: slog.Any("k", nilText)},
+
+		{name: "plain_message", attr: slog.String(slog.MessageKey, `say "hi"`), want: slog.String(slog.MessageKey, `say "hi"`)},
+		{
+			name: "message_with_escape_sequence",
+			attr: slog.String(slog.MessageKey, "a"+clearScreen),
+			want: slog.String(slog.MessageKey, "a␛[2J"),
+		},
+		{
+			name: "message_with_control_characters",
+			attr: slog.String(slog.MessageKey, "a\rb\nc"),
+			want: slog.String(slog.MessageKey, `"a\rb\nc"`),
+		},
+		{
+			name: "message_with_invalid_utf8",
+			attr: slog.String(slog.MessageKey, "a\x9bb"),
+			want: slog.String(slog.MessageKey, `"a\x9bb"`),
+		},
+		{
+			name:   "attribute_in_group_with_message_key",
+			groups: []string{"group"},
+			attr:   slog.String(slog.MessageKey, "a\rb"),
+			want:   slog.String(slog.MessageKey, "a\rb"),
+		},
+
 		{name: "int", attr: slog.Int("k", 7), want: slog.Int("k", 7)},
 		{name: "bool", attr: slog.Bool("k", true), want: slog.Bool("k", true)},
 		{name: "duration", attr: slog.Duration("k", time.Second), want: slog.Duration("k", time.Second)},
@@ -193,7 +240,7 @@ func TestSanitizeAttr(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			if got := sanitizeAttr(nil, tt.attr); !got.Equal(tt.want) {
+			if got := sanitizeAttr(tt.groups, tt.attr); !got.Equal(tt.want) {
 				t.Errorf("sanitizeAttr() = %v (%s), want %v (%s)", got, got.Value.Kind(), tt.want, tt.want.Value.Kind())
 			}
 		})
@@ -208,6 +255,7 @@ func TestSanitizeAttrInTextHandler(t *testing.T) {
 			slog.String("unquoted", s), slog.String("quoted", "a "+s), // The handler quotes values with spaces.
 			slog.Any("error", fmt.Errorf("bad value %q: %s", s, s)),
 			slog.Group("group", slog.String("nested", "a "+s)),
+			slog.Any("text", &textValue{text: []byte("a " + s)}), slog.Any("nil_text", (*textValue)(nil)),
 		)
 	}
 
@@ -236,6 +284,39 @@ func TestSanitizeAttrInTextHandler(t *testing.T) {
 				}
 				if n := strings.Count(got.String(), esc); n != want {
 					t.Errorf("record = %q with %d ESC characters, want %d as in the plain record", got.String(), n, want)
+				}
+			})
+		}
+	}
+}
+
+func TestSanitizeAttrInTextHandlerMessage(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		char string
+	}{
+		{name: "carriage_return", char: "\r"},
+		{name: "line_feed", char: "\n"},
+		{name: "backspace", char: "\b"},
+		{name: "c1_control_sequence_introducer", char: "\u009b"},
+		{name: "bidirectional_override", char: "\u202e"},
+		{name: "invalid_utf8", char: "\x9b"},
+	}
+	for _, tt := range tests {
+		for _, noColor := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/no_color=%t", tt.name, noColor), func(t *testing.T) {
+				t.Parallel()
+
+				var plain, got bytes.Buffer
+				opts := &tint.Options{NoColor: noColor, ReplaceAttr: sanitizeAttr}
+				slog.New(tint.NewTextHandler(&plain, opts)).Warn("first second")
+				slog.New(tint.NewTextHandler(&got, opts)).Warn("first" + tt.char + "second")
+
+				want := strings.Count(plain.String(), tt.char) // Not 0 for the line feed, which also ends the record.
+				if n := strings.Count(got.String(), tt.char); n != want {
+					t.Errorf("record = %q with %d %q characters, want %d as in the plain record", got.String(), n, tt.char, want)
 				}
 			})
 		}

@@ -3,13 +3,17 @@ package logger
 
 import (
 	"context"
+	"encoding"
 	"fmt"
 	"log/slog"
 	"os"
 	"runtime"
 	"runtime/debug"
+	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/lmittmann/tint"
 )
@@ -50,8 +54,10 @@ var escapes = strings.NewReplacer("\x1b", "\u241b", `\x1b`, `\x1B`)
 // sanitizeAttr keeps text in log records from controlling the terminal of whoever reads the text logs:
 // messages, strings, errors, and other formatted values can all contain untrusted input (e.g., from an
 // HTTP request), and an escape sequence in it could clear the screen or overwrite other log lines.
+// [tint] quotes a value that contains any other control character, but it writes the message as it is.
+// So this function quotes such a message, line breaks included: they could make it look like several records.
 // JSON logs don't need this: [slog.JSONHandler] escapes control characters.
-func sanitizeAttr(_ []string, a slog.Attr) slog.Attr { //nolint:unused // Required by [tint.Options.ReplaceAttr].
+func sanitizeAttr(groups []string, a slog.Attr) slog.Attr {
 	var s string
 	switch a.Value.Kind() {
 	case slog.KindString:
@@ -60,6 +66,12 @@ func sanitizeAttr(_ []string, a slog.Attr) slog.Attr { //nolint:unused // Requir
 		switch v := a.Value.Any().(type) {
 		case slog.Level, *slog.Source:
 			return a // The built-in attributes of every record, which [tint] formats by itself.
+		case encoding.TextMarshaler:
+			text, ok := marshalText(v) // [tint] prefers this text to the default format.
+			if !ok {
+				return a // [tint] writes nothing on an error, and handles a panic by itself.
+			}
+			s = string(text)
 		default:
 			s = fmt.Sprintf("%+v", v) // Like [tint] formats it.
 		}
@@ -67,10 +79,34 @@ func sanitizeAttr(_ []string, a slog.Attr) slog.Attr { //nolint:unused // Requir
 		return a // Numbers, booleans, durations, and times.
 	}
 
-	if clean := escapes.Replace(s); clean != s {
+	clean := escapes.Replace(s)
+	if len(groups) == 0 && a.Key == slog.MessageKey && strings.ContainsFunc(clean, needsQuoting) {
+		clean = strconv.Quote(clean)
+	}
+	if clean != s {
 		a.Value = slog.StringValue(clean)
 	}
 	return a
+}
+
+// marshalText calls [encoding.TextMarshaler.MarshalText] like [tint] does, and
+// recovers from a panic (e.g., on a nil pointer), which [tint] handles by itself.
+func marshalText(m encoding.TextMarshaler) (text []byte, ok bool) {
+	defer func() {
+		if recover() != nil {
+			text, ok = nil, false
+		}
+	}()
+
+	text, err := m.MarshalText()
+	return text, err == nil
+}
+
+// needsQuoting reports whether a terminal could act on the given character of a message instead of showing it:
+// a control character (e.g., a carriage return), an invisible formatting character (e.g., a bidirectional
+// override), or a byte that isn't valid UTF-8. [strconv.Quote] escapes all of them, like [tint] does in values.
+func needsQuoting(r rune) bool {
+	return r == utf8.RuneError || !unicode.IsPrint(r)
 }
 
 func buildAttrs(info *debug.BuildInfo) []any {
