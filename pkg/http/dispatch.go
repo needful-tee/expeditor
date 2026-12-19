@@ -9,7 +9,7 @@ import (
 
 	"go.temporal.io/sdk/client"
 
-	"needful-t.ee/expeditor/internal/logger"
+	"needful-t.ee/expeditor/pkg/logger"
 )
 
 // DispatchTimeout is the maximum duration for the Temporal client to wait for a response before timing out.

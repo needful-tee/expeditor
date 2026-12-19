@@ -10,8 +10,8 @@ import (
 
 	"go.temporal.io/sdk/client"
 
-	"needful-t.ee/expeditor/internal/logger"
 	"needful-t.ee/expeditor/internal/loggertest"
+	"needful-t.ee/expeditor/pkg/logger"
 )
 
 func TestWebhookServeHTTP(t *testing.T) {

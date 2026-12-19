@@ -3,6 +3,7 @@ package logger
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"os"
 	"runtime"
@@ -25,8 +26,13 @@ func InitSlogDefault(debugLog, structured bool, info *debug.BuildInfo) {
 	if structured {
 		h = slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{AddSource: true, Level: l})
 	} else {
-		opts := &tint.Options{AddSource: true, Level: l, TimeFormat: "15:04:05.000", NoColor: os.Getenv("NO_COLOR") != ""}
-		h = tint.NewTextHandler(os.Stdout, opts)
+		h = tint.NewTextHandler(os.Stdout, &tint.Options{
+			AddSource:   true,
+			Level:       l,
+			ReplaceAttr: sanitizeAttr,
+			TimeFormat:  "15:04:05.000",
+			NoColor:     os.Getenv("NO_COLOR") != "",
+		})
 	}
 
 	slog.SetDefault(slog.New(h))
@@ -34,6 +40,37 @@ func InitSlogDefault(debugLog, structured bool, info *debug.BuildInfo) {
 	if debugLog {
 		slog.Debug("build settings", buildAttrs(info)...)
 	}
+}
+
+// escapes neutralizes whatever [tint] would write to the terminal as the ESC control character: the character
+// itself, and the 4 printable characters `\x1b`. With colors, [tint] turns that text into the control character
+// wherever a quoted value contains it, even when it's just what a quoted control character looks like.
+var escapes = strings.NewReplacer("\x1b", "\u241b", `\x1b`, `\x1B`)
+
+// sanitizeAttr keeps text in log records from controlling the terminal of whoever reads the text logs:
+// messages, strings, errors, and other formatted values can all contain untrusted input (e.g., from an
+// HTTP request), and an escape sequence in it could clear the screen or overwrite other log lines.
+// JSON logs don't need this: [slog.JSONHandler] escapes control characters.
+func sanitizeAttr(_ []string, a slog.Attr) slog.Attr { //nolint:unused // Required by [tint.Options.ReplaceAttr].
+	var s string
+	switch a.Value.Kind() {
+	case slog.KindString:
+		s = a.Value.String()
+	case slog.KindAny:
+		switch v := a.Value.Any().(type) {
+		case slog.Level, *slog.Source:
+			return a // The built-in attributes of every record, which [tint] formats by itself.
+		default:
+			s = fmt.Sprintf("%+v", v) // Like [tint] formats it.
+		}
+	default:
+		return a // Numbers, booleans, durations, and times.
+	}
+
+	if clean := escapes.Replace(s); clean != s {
+		a.Value = slog.StringValue(clean)
+	}
+	return a
 }
 
 func buildAttrs(info *debug.BuildInfo) []any {

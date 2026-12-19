@@ -17,8 +17,8 @@ Update this file in the same change that makes one of its statements wrong or st
 | `cmd/expo` | CLI entry point, flags, signal handling, startup & process exit |
 | `pkg/config` | TOML config types and file parsing; defaults and validation live in each package's `CheckConfig` |
 | `pkg/http` | HTTP webhook to receive third-party event notifications |
+| `pkg/logger` | `slog` setup, logger-in-context helpers, `Fatal` |
 | `pkg/temporal` | Temporal client and worker lifecycle |
-| `internal/logger` | `slog` setup, logger-in-context helpers, `Fatal` |
 | `internal/loggertest` | Test-only logger, never import it in non-test code |
 
 ## Commands
@@ -56,7 +56,8 @@ Rules for code that takes part in these flows:
 
 - Output streams are intentional: colored text goes to STDOUT, and JSON (`--json`) goes to STDERR.
 - Text logs drop the colors when the `NO_COLOR` environment variable is set. They don't detect whether STDOUT is a terminal.
-- Code under `pkg/` logs through the logger in its context (`logger.FromContext(ctx)`, or `r.Context()` in an HTTP handler), not through the package-level `slog` functions. This keeps the logs of each test in its own output, and leaves room for per-request attributes.
+- Text logs neutralize terminal escape sequences in messages and values (`sanitizeAttr` in `pkg/logger`), and JSON logs escape them. Neither bounds the size of a value: truncate untrusted input (e.g., an HTTP header) before logging it.
+- Code under `pkg/`, except `pkg/logger` itself, logs through the logger in its context (`logger.FromContext(ctx)`, or `r.Context()` in an HTTP handler), not through the package-level `slog` functions. This keeps the logs of each test in its own output, and leaves room for per-request attributes.
 - Temporal ignores loggers attached to a context. Its client, worker, workflow, and activity loggers all derive from the one passed in `client.Options.Logger`, which `StartWorker` sets to the logger in its context (`logger.FromContext`). `main` attaches `slog.Default` to the root context.
 
 ## Temporal
