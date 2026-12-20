@@ -14,9 +14,9 @@ import (
 	enumspb "go.temporal.io/api/enums/v1"
 	"go.temporal.io/sdk/client"
 
-	"needful-t.ee/expeditor/internal/logger"
 	"needful-t.ee/expeditor/internal/loggertest"
 	"needful-t.ee/expeditor/pkg/config"
+	"needful-t.ee/expeditor/pkg/logger"
 	"needful-t.ee/expeditor/pkg/temporal"
 )
 

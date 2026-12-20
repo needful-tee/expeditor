@@ -12,9 +12,9 @@ import (
 	"runtime/debug"
 	"syscall"
 
-	"needful-t.ee/expeditor/internal/logger"
 	"needful-t.ee/expeditor/pkg/config"
 	"needful-t.ee/expeditor/pkg/http"
+	"needful-t.ee/expeditor/pkg/logger"
 	"needful-t.ee/expeditor/pkg/temporal"
 )
 
