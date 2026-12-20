@@ -5,7 +5,7 @@ go 1.27
 require (
 	github.com/lmittmann/tint v1.2.1
 	github.com/pelletier/go-toml/v2 v2.4.3
-	go.temporal.io/api v1.64.5
+	go.temporal.io/api v1.64.6
 	go.temporal.io/sdk v1.53.0
 )
 
