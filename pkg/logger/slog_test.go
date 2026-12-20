@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	// The ESC control character, which starts every terminal escape sequence.
+	// The ESC control character, which starts terminal escape sequences.
 	esc = "\x1b"
 
 	// An escape sequence that clears the screen of a terminal, and the printable

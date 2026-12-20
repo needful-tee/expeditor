@@ -54,9 +54,10 @@ var escapes = strings.NewReplacer("\x1b", "\u241b", `\x1b`, `\x1B`)
 // sanitizeAttr keeps text in log records from controlling the terminal of whoever reads the text logs:
 // messages, strings, errors, and other formatted values can all contain untrusted input (e.g., from an
 // HTTP request), and an escape sequence in it could clear the screen or overwrite other log lines.
-// [tint] quotes a value that contains any other control character, but it writes the message as it is.
-// So this function quotes such a message, line breaks included: they could make it look like several records.
-// JSON logs don't need this: [slog.JSONHandler] escapes control characters.
+// [tint] quotes a value that contains any other control character (except DEL, which terminals ignore),
+// but it writes the message as it is. So this function quotes such a message, line breaks included:
+// they could make it look like several records.
+// JSON logs don't need this: [slog.JSONHandler] escapes the C0 control characters, ESC included.
 func sanitizeAttr(groups []string, a slog.Attr) slog.Attr {
 	var s string
 	switch a.Value.Kind() {
