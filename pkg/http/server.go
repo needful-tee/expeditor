@@ -7,12 +7,14 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"sync/atomic"
 	"time"
 
 	"go.temporal.io/sdk/client"
 
 	"needful-t.ee/expeditor/pkg/config"
 	"needful-t.ee/expeditor/pkg/logger"
+	"needful-t.ee/expeditor/pkg/temporal"
 )
 
 // Based on the information and recommendations in the following resources:
@@ -28,20 +30,28 @@ const (
 	ShutdownTimeout = 5 * time.Second
 )
 
-// webhook represents an HTTP server configured to receive and dispatch asynchronous third-party event notifications.
-type webhook struct {
+// server represents an HTTP server configured to receive asynchronous third-party event notifications,
+// and dispatch them to a configured Temporal worker that implements workflows and activities for the business
+// logic. It also handles interactive OAuth 2 "Authorization Code" flows, and responds to health-check probes.
+type server struct {
 	http.Server
 
 	temporal client.Client
+
+	// The time of the last successful API call to the Temporal server, or nil before the first one. It comes
+	// from [time.Now], so that the time since then is measured with the monotonic clock, which changes to the
+	// system's clock don't affect. For now, only the health check in [server.run] sets it. In the future,
+	// every successful dispatch of an event to Temporal will update it too. See [server.serveLivez].
+	lastCall atomic.Pointer[time.Time]
 }
 
 // RunWebhook starts a new [http.Server] to receive and dispatch asynchronous third-party event notifications. It
 // blocks until the given context is done, which triggers a graceful shutdown: the server stops accepting connections,
 // and waits for in-flight requests to finish, up to [ShutdownTimeout], at which point remaining requests are aborted.
 // A server that stops by itself is a failure: this function shuts it down in the same way, and returns the error.
-func RunWebhook(ctx context.Context, cfg *config.Details, temporal client.Client) error {
+func RunWebhook(ctx context.Context, cfg *config.Details, tc client.Client) error {
 	l := logger.FromContext(ctx)
-	w, err := newWebhook(cfg, temporal, l)
+	s, err := newServer(cfg, tc, l)
 
 	var ln net.Listener
 	if err == nil {
@@ -57,16 +67,16 @@ func RunWebhook(ctx context.Context, cfg *config.Details, temporal client.Client
 		l.Info("shutdown requested before starting the HTTP webhook", slog.Any("cause", context.Cause(ctx)))
 		return nil
 	}
-	return w.run(ctx, ln)
+	return s.run(ctx, ln)
 }
 
-func newWebhook(cfg *config.Details, temporal client.Client, l *slog.Logger) (*webhook, error) {
+func newServer(cfg *config.Details, tc client.Client, l *slog.Logger) (*server, error) {
 	tlsCfg, err := serverTLSConfig(cfg)
 	if err != nil {
 		return nil, err
 	}
 
-	return &webhook{
+	return &server{
 		Addr:      cfg.Webhook.Address,
 		TLSConfig: tlsCfg,
 		Protocols: protocols(cfg),
@@ -79,7 +89,7 @@ func newWebhook(cfg *config.Details, temporal client.Client, l *slog.Logger) (*w
 		MaxHeaderValueCount: http.DefaultMaxHeaderValueCount, // 500.
 
 		ErrorLog: slog.NewLogLogger(l.Handler(), slog.LevelWarn),
-		temporal: temporal,
+		temporal: tc,
 	}, nil
 }
 
@@ -102,37 +112,59 @@ func listen(ctx context.Context, addr string) (net.Listener, error) {
 // TLS or h2c is configured), until the given context is done or the server stops by itself.
 // In both cases it shuts down the server, with a grace period for in-flight requests, and
 // waits. It returns the error that stopped the server, or nil after a requested shutdown.
-func (w *webhook) run(ctx context.Context, ln net.Listener) error {
-	logger.FromContext(ctx).Info("HTTP webhook is ready to receive events", slog.String("tcp_addr", ln.Addr().String()))
+func (s *server) run(ctx context.Context, ln net.Listener) error {
+	l := logger.FromContext(ctx)
+	l.Info("HTTP webhook is ready to receive events", slog.String("tcp_addr", ln.Addr().String()))
 
 	// Requests must outlive the given context, to support a grace period for in-flight requests during shutdown.
 	reqCtx, abort := context.WithCancelCause(context.WithoutCancel(ctx))
 	defer abort(nil)
 
-	w.BaseContext = func(net.Listener) context.Context { return reqCtx }
+	s.BaseContext = func(net.Listener) context.Context { return reqCtx }
 	h := http.NewServeMux()
-	h.Handle("GET /webhook/{source}", w)
-	w.Handler = h
+	h.HandleFunc("GET /livez", s.serveLivez)
+	h.HandleFunc("GET /readyz/{component}", s.serveReadyz)
+	h.HandleFunc("GET /oauth/{provider}", s.serveOAuth)
+	h.HandleFunc("POST /webhook/{provider}", s.serveDispatcher)
+	s.Handler = h
 
 	stopped := make(chan error, 1)
 	go func() {
 		defer close(stopped)
-		stopped <- w.serveTCP(ln)
+		stopped <- s.serveTCP(ln)
 	}()
 
-	return w.waitAndShutdown(ctx, reqCtx, stopped, abort)
+	// The server can receive requests now, but isn't considered "alive" (see [server.serveLivez])
+	// until any Temporal client call succeeds (i.e. this health check, or any event dispatch later).
+	// This check blocks, but for no longer than any other call to the Temporal server: the Temporal SDK
+	// doesn't apply its RPC timeout to health checks. Until the check returns, a failure of the server
+	// itself goes unnoticed, which is acceptable for that long. A shutdown request interrupts the check.
+	checkCtx, cancel := context.WithTimeout(ctx, temporal.RPCTimeout)
+	_, err := s.temporal.CheckHealth(checkCtx, &client.CheckHealthRequest{})
+	cancel()
+
+	switch {
+	case err == nil:
+		s.lastCall.Store(new(time.Now()))
+	case ctx.Err() == nil:
+		l.Warn("Temporal health check failed", slog.Any("error", err))
+	default:
+		// A shutdown request that interrupts the health check is not a failure.
+	}
+
+	return s.waitAndShutdown(ctx, reqCtx, stopped, abort)
 }
 
 // serveTCP blocks until the server stops. It works with or without TLS, depending on the server's TLS configuration.
 // It returns nil after a shutdown, or the error that stopped the server (e.g., the listener or the TLS certificate).
-func (w *webhook) serveTCP(ln net.Listener) error {
+func (s *server) serveTCP(ln net.Listener) error {
 	defer ln.Close()
 
 	var err error
-	if w.TLSConfig == nil {
-		err = w.Serve(ln)
+	if s.TLSConfig == nil {
+		err = s.Serve(ln)
 	} else {
-		err = w.ServeTLS(ln, "", "")
+		err = s.ServeTLS(ln, "", "")
 	}
 
 	if errors.Is(err, http.ErrServerClosed) {
@@ -141,7 +173,7 @@ func (w *webhook) serveTCP(ln net.Listener) error {
 	return fmt.Errorf("HTTP webhook error: %w", err)
 }
 
-func (w *webhook) waitAndShutdown(ctx, reqCtx context.Context, stopped <-chan error, abort context.CancelCauseFunc) error {
+func (s *server) waitAndShutdown(ctx, reqCtx context.Context, stopped <-chan error, abort context.CancelCauseFunc) error {
 	l := logger.FromContext(ctx)
 
 	// Wait for an OS signal from the user, a fatal error in the Temporal worker, or a failure of the server itself.
@@ -158,10 +190,10 @@ func (w *webhook) waitAndShutdown(ctx, reqCtx context.Context, stopped <-chan er
 	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), ShutdownTimeout)
 	defer cancel()
 
-	if err := w.Shutdown(shutdownCtx); err != nil {
+	if err := s.Shutdown(shutdownCtx); err != nil {
 		abort(fmt.Errorf("grace period of %s has elapsed", ShutdownTimeout))
 		l.Warn("aborting in-flight HTTP event notifications", slog.Any("cause", context.Cause(reqCtx)))
-		_ = w.Close()
+		_ = s.Close()
 	}
 
 	// Wait for the server's goroutine: it may report a failure that coincided with the shutdown request.

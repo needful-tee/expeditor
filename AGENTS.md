@@ -2,7 +2,7 @@
 
 ## Overview
 
-Expeditor (`expo`) is a single Go binary that runs a [Temporal](https://temporal.io/) worker. [`README.md`](./README.md) describes the product vision; most of it isn't implemented yet. Today the binary parses its flags and configuration, sets up logging, and runs a worker with no workflows or activities registered, next to an HTTP webhook with no real routes.
+Expeditor (`expo`) is a single Go binary that runs a [Temporal](https://temporal.io/) worker. [`README.md`](./README.md) describes the product vision; most of it isn't implemented yet. Today the binary parses its flags and configuration, sets up logging, and runs a worker with no workflows or activities registered, next to an HTTP server whose routes (event webhooks, OAuth redirects, and health probes) are mostly stubs.
 
 Human-oriented setup, commands, and style links are in [`CONTRIBUTING.md`](./CONTRIBUTING.md). This file adds what isn't obvious from there or from the code.
 
@@ -16,7 +16,7 @@ Update this file in the same change that makes one of its statements wrong or st
 | --- | --- |
 | `cmd/expo` | CLI entry point, flags, signal handling, startup & process exit |
 | `pkg/config` | TOML config types and file parsing; defaults and validation live in each package's `CheckConfig` |
-| `pkg/http` | HTTP webhook to receive third-party event notifications |
+| `pkg/http` | HTTP server: event webhooks, OAuth redirects, and health probes |
 | `pkg/logger` | `slog` setup, logger-in-context helpers, `Fatal` |
 | `pkg/temporal` | Temporal client and worker lifecycle |
 | `internal/loggertest` | Test-only logger, never import it in non-test code |
@@ -73,7 +73,7 @@ Rules for code that takes part in these flows:
 - A test that starts a goroutine must stop it and wait for it in `t.Cleanup`, including on failure paths.
 - Tests don't match the text of error messages. They identify an error with `errors.Is` or `errors.AsType` when it has a value or a type to match, and otherwise check only that it isn't nil.
 - `loggertest.New(t)` writes to the test's own output, and **panics if anything logs after the test has completed**. The `pkg/http` and `pkg/temporal` tests attach it to the context of the component under test (`logger.WithContext`), so that component must stop logging before the test returns.
-- The `pkg/http` tests call `webhook.run` with their own listener to inject TLS configurations and listener failures. Tests of the server's own settings (e.g., its timeouts) build it with `newWebhook`, as `RunWebhook` does. Tests of time-based behavior (e.g., the shutdown grace period) run in a `synctest` bubble on the in-memory `pipeListener`, so they don't wait in real time.
+- The `pkg/http` tests call `server.run` with their own listener to inject TLS configurations and listener failures. Tests of the server's own settings (e.g., its timeouts) build it with `newServer`, as `RunWebhook` does. Tests of time-based behavior (e.g., the shutdown grace period) run in a `synctest` bubble on the in-memory `pipeListener`, so they don't wait in real time.
 - Tests that need a Temporal server call `sharedDevServer(t)` (in `pkg/temporal`). It starts one server for the whole package on first use, skips the test under `-short`, and uses the `temporal` CLI if installed (the SDK downloads it otherwise). CI installs the latest CLI with `temporalio/setup-temporal`: the action is pinned, the CLI version isn't.
 - The dev server is shared and keeps state between runs, including the pollers of stopped workers. Give each run a unique task queue name, e.g. `t.Name()` plus `rand.Text()`, or `go test -count=2` fails.
 
@@ -89,5 +89,5 @@ Rules for code that takes part in these flows:
 
 - The connection to the Temporal server has no TLS and no authentication, so it can't use Temporal Cloud.
 - [`docs/setup`](./docs/setup/slack/app.md) describes the target Slack setup, ahead of the code: `expo` doesn't read the `EXPO_SLACK_*` environment variables, and has no OAuth flow at startup yet.
-- Incoming third-party event notifications are not read, checked, or dispatched.
+- Incoming third-party event notifications are read and then dropped: their signatures are not verified, and they are not dispatched.
 - Temporal workflows and activities are not defined or implemented.

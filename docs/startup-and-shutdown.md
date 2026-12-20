@@ -32,7 +32,7 @@ flowchart TD
 2. **Logging initialization:** from here on, errors are log records, so they honor the `--debug` and `--json` CLI flags.
 3. **Signals:** the first SIGINT or SIGTERM cancels the root context. Every later step observes that context.
 4. **Temporal worker (`temporal.StartWorker`):** connects to the Temporal server, starts the worker, and returns. It doesn't retry: if the server is unreachable, the process exits with status 1, and its supervisor is expected to restart it.
-5. **HTTP webhook (`http.RunWebhook`):** loads the TLS certificate and private key, if they are configured, listens on the configured address, and blocks until a shutdown is requested or the server fails. If it can't load them or can't listen, the worker is stopped before the process exits.
+5. **HTTP webhook (`http.RunWebhook`):** loads the TLS certificate and private key, if they are configured, listens on the configured address, and blocks until a shutdown is requested or the server fails. If it can't load them or can't listen, the worker is stopped before the process exits. Once it serves requests, it checks the health of the Temporal server: its liveness endpoint (`GET /livez`) responds with status 503 until a call to the Temporal server has succeeded. The check takes up to `temporal.RPCTimeout`. If it fails, that is logged as a warning, and is not a startup failure.
 
 A shutdown request during startup is normally not an error: a connection attempt in progress is abandoned, the steps after it see a canceled context and return right away, and the process exits with status 0. This is best effort. The Temporal SDK ignores the context while the worker starts, so that step runs to its end, and if it fails, the process still exits with status 1.
 
@@ -99,7 +99,6 @@ sequenceDiagram
 | `http.ReadTimeout` | 2s | Reading a whole request, headers and body |
 | `http.WriteTimeout` | 3s | From the end of a request's headers until its response is fully written |
 | `http.IdleTimeout` | 60s | Waiting for the next request on a keep-alive connection |
-| `http.DispatchTimeout` | 1s | Waiting for Temporal's response while handling a request |
 | `http.ShutdownTimeout` | 5s | The grace period of in-flight HTTP requests during a shutdown |
 | `temporal.RPCTimeout` | 9s | A call to the Temporal server, including its retries,<br>except long polls (Temporal SDK default = 10s) |
 | `temporal.StopTimeout` | 5s | Waiting for in-flight Temporal tasks during a shutdown, before they are canceled |
