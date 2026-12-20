@@ -52,12 +52,11 @@ func InitSlogDefault(debugLog, structured bool, info *debug.BuildInfo) {
 var escapes = strings.NewReplacer("\x1b", "\u241b", `\x1b`, `\x1B`)
 
 // sanitizeAttr keeps text in log records from controlling the terminal of whoever reads the text logs:
-// messages, strings, errors, and other formatted values can all contain untrusted input (e.g., from an
-// HTTP request), and an escape sequence in it could clear the screen or overwrite other log lines.
-// [tint] quotes a value that contains any other control character (except DEL, which terminals ignore),
-// but it writes the message as it is. So this function quotes such a message, line breaks included:
-// they could make it look like several records.
-// JSON logs don't need this: [slog.JSONHandler] escapes the C0 control characters, ESC included.
+// messages, strings, errors, and other formatted values can all contain untrusted input (e.g., from an HTTP
+// request), and an escape sequence in it could clear the screen or overwrite other log lines. [tint] quotes a
+// value that contains any other control character (except DEL, which terminals ignore), but it writes the message
+// as it is. So this function quotes such a message, line breaks included: they could make it look like several
+// records. JSON logs don't need this: [slog.JSONHandler] escapes the C0 control characters, ESC included.
 func sanitizeAttr(groups []string, a slog.Attr) slog.Attr {
 	var s string
 	switch a.Value.Kind() {
@@ -105,8 +104,8 @@ func marshalText(m encoding.TextMarshaler) (text []byte, ok bool) {
 	return text, err == nil
 }
 
-// needsQuoting reports whether a terminal could act on the given character of a message instead of showing it:
-// a control character (e.g., a carriage return), an invisible formatting character (e.g., a bidirectional
+// needsQuoting reports whether a terminal could act on the given character of a message instead of showing
+// it: a control character (e.g., a carriage return), an invisible formatting character (e.g., a bidirectional
 // override), or a byte that isn't valid UTF-8. [strconv.Quote] escapes all of them, like [tint] does in values.
 func needsQuoting(r rune) bool {
 	return r == utf8.RuneError || !unicode.IsPrint(r)
