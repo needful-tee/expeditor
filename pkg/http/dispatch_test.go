@@ -204,8 +204,8 @@ func TestServerServeDispatcher(t *testing.T) {
 }
 
 // TestServerServeDispatcherLogs checks what the handler logs about a request that it rejects: a client controls
-// the size of the request's headers, so the log record includes only the start of the content type. It also checks
-// that the path is logged as the client sent it, i.e. without decoding it, so it can't contain control characters.
+// the size of the request's headers and path, so the log record includes only the start of the content type and
+// the path. It also checks that the path is logged without decoding it, so it can't contain control characters.
 func TestServerServeDispatcherLogs(t *testing.T) {
 	t.Parallel()
 
@@ -244,6 +244,13 @@ func TestServerServeDispatcherLogs(t *testing.T) {
 			contentType: jsonType,
 			key:         "url_path",
 			want:        "/webhook/%1B%5B2J",
+		},
+		{
+			name:        "unknown_provider_long_path",
+			path:        "/webhook/" + long,
+			contentType: jsonType,
+			key:         "url_path",
+			want:        ("/webhook/" + long)[:maxLoggedSize],
 		},
 	}
 	for _, tt := range tests {

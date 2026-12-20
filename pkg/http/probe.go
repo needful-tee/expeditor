@@ -25,13 +25,7 @@ func (s *server) serveLivez(w http.ResponseWriter, _ *http.Request) { //nolint:u
 // For the time being, all component checks return a 501 Not Implemented status code.
 func (s *server) serveReadyz(w http.ResponseWriter, r *http.Request) {
 	switch r.PathValue("component") {
-	case "bitbucket":
-		w.WriteHeader(http.StatusNotImplemented)
-	case "slack":
-		w.WriteHeader(http.StatusNotImplemented)
-	case "github":
-		w.WriteHeader(http.StatusNotImplemented)
-	case "temporal":
+	case providerBitbucket, providerGitHub, providerSlack, "temporal":
 		w.WriteHeader(http.StatusNotImplemented)
 	default:
 		http.NotFound(w, r)

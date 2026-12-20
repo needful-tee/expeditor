@@ -452,10 +452,11 @@ func TestServerRunRoutes(t *testing.T) {
 	}
 }
 
-// TestServerRunTemporalHealth checks that the server is live only when its Temporal client is healthy when
-// the server starts, that a shutdown request interrupts a health check that is still in progress, and that the
-// server gives up on a health check after [temporal.RPCTimeout]. It uses a fake clock and an in-memory network
-// in a [synctest] bubble, to tell when the server has finished its startup, and not to wait in real time.
+// TestServerRunTemporalHealth checks that the server is live only when its Temporal client is healthy
+// when the server starts, and that it then reports the time since that health check. It also checks that
+// a shutdown request interrupts a health check that is still in progress, and that the server gives up
+// on a health check after [temporal.RPCTimeout]. It uses a fake clock and an in-memory network in a
+// [synctest] bubble, to tell when the server has finished its startup, and not to wait in real time.
 func TestServerRunTemporalHealth(t *testing.T) {
 	t.Parallel()
 
@@ -465,8 +466,9 @@ func TestServerRunTemporalHealth(t *testing.T) {
 		stuck    bool  // Temporal doesn't respond until the context of the health check is done.
 		timesOut bool  // The test waits until the server gives up on the health check.
 		want     string
+		wantBody string // The bubble's clock doesn't advance between the health check and the request: 0 milliseconds.
 	}{
-		{name: "healthy", want: "HTTP/1.1 200 "},
+		{name: "healthy", want: "HTTP/1.1 200 ", wantBody: "0"},
 		{name: "unhealthy", err: errors.New("unhealthy"), want: "HTTP/1.1 503 "},
 		{name: "stuck", stuck: true, want: "HTTP/1.1 503 "},
 		{name: "stuck_until_timeout", stuck: true, timesOut: true, want: "HTTP/1.1 503 "},
@@ -516,6 +518,9 @@ func TestServerRunTemporalHealth(t *testing.T) {
 				resp, _ := io.ReadAll(conn)
 				if got := string(resp); !strings.HasPrefix(got, tt.want) {
 					t.Errorf("server sent the response %q, want the prefix %q", got, tt.want)
+				}
+				if got := string(resp); !strings.HasSuffix(got, "\r\n\r\n"+tt.wantBody) {
+					t.Errorf("server sent the response %q, want the body %q", got, tt.wantBody)
 				}
 
 				errShutdown := errors.New("test shutdown")

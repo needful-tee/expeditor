@@ -43,30 +43,19 @@ func (s *server) serveDispatcher(w http.ResponseWriter, r *http.Request) {
 	// Sanity checks.
 	switch {
 	case !slices.Contains(supportedProviders, provider):
-		l.Warn("unknown provider in webhook URL path",
-			slog.Int64("content_length", r.ContentLength), slog.String("content_type", truncate(contentType)),
-			slog.String("remote_addr", r.RemoteAddr), slog.String("url_path", r.URL.EscapedPath()),
-		)
+		l.Warn("unknown provider in webhook URL path", safeRequestAttrs(r)...)
 		http.NotFound(w, r)
 		return
 	case err != nil:
-		l.Warn("ignoring incoming HTTP request: invalid content type", slog.Any("error", err),
-			slog.Int64("content_length", r.ContentLength), slog.String("content_type", truncate(contentType)),
-			slog.String("remote_addr", r.RemoteAddr), slog.String("url_path", r.URL.EscapedPath()),
-		)
+		l.Warn("ignoring incoming HTTP request: invalid content type", append(safeRequestAttrs(r), slog.Any("error", err))...)
 		w.WriteHeader(http.StatusUnsupportedMediaType)
 		return
 	case mimeType != "application/json" && (mimeType != "application/x-www-form-urlencoded" || provider != providerSlack):
-		l.Warn("ignoring incoming HTTP request: unsupported content type",
-			slog.Int64("content_length", r.ContentLength), slog.String("content_type", truncate(contentType)),
-			slog.String("remote_addr", r.RemoteAddr), slog.String("url_path", r.URL.EscapedPath()),
-		)
+		l.Warn("ignoring incoming HTTP request: unsupported content type", safeRequestAttrs(r)...)
 		w.WriteHeader(http.StatusUnsupportedMediaType)
 		return
 	case r.ContentLength > maxPayloadSize:
-		l.Warn("ignoring incoming HTTP request: too big", slog.Int64("content_length", r.ContentLength),
-			slog.String("remote_addr", r.RemoteAddr), slog.String("url_path", r.URL.EscapedPath()),
-		)
+		l.Warn("ignoring incoming HTTP request: too big", safeRequestAttrs(r)...)
 		w.WriteHeader(http.StatusRequestEntityTooLarge)
 		return
 	}
@@ -74,9 +63,7 @@ func (s *server) serveDispatcher(w http.ResponseWriter, r *http.Request) {
 	// Parse request body.
 	_, err = io.ReadAll(http.MaxBytesReader(w, r.Body, maxPayloadSize))
 	if err != nil {
-		l.Warn("failed to read incoming HTTP request body", slog.Any("error", err),
-			slog.String("remote_addr", r.RemoteAddr), slog.String("url_path", r.URL.EscapedPath()),
-		)
+		l.Warn("failed to read incoming HTTP request body", append(safeRequestAttrs(r), slog.Any("error", err))...)
 		if _, tooLarge := errors.AsType[*http.MaxBytesError](err); tooLarge {
 			w.WriteHeader(http.StatusRequestEntityTooLarge)
 			return
@@ -90,6 +77,15 @@ func (s *server) serveDispatcher(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.WriteHeader(http.StatusNotImplemented)
+}
+
+func safeRequestAttrs(r *http.Request) []any {
+	return []any{
+		slog.Int64("content_length", r.ContentLength),
+		slog.String("content_type", truncate(r.Header.Get("Content-Type"))),
+		slog.String("remote_addr", r.RemoteAddr),
+		slog.String("url_path", truncate(r.URL.EscapedPath())),
+	}
 }
 
 // truncate returns the part of an untrusted value that is safe to log: a client
