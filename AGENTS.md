@@ -6,6 +6,8 @@ Expeditor (`expo`) is a single Go binary that runs a [Temporal](https://temporal
 
 Human-oriented setup, commands, and style links are in [`CONTRIBUTING.md`](./CONTRIBUTING.md). This file adds what isn't obvious from there or from the code.
 
+Expeditor is being ported from Go to Rust, in this repository: see [Rust Port](#rust-port). Until that section says otherwise, the Go code is the product and the reference for behavior, and the other sections of this file describe it.
+
 ## Keeping This File Useful
 
 Update this file in the same change that makes one of its statements wrong or stale, or that adds an invariant a newcomer couldn't infer from the code. Keep it short. Prefer a pointer to the code over a description of it.
@@ -84,6 +86,43 @@ Rules for code that takes part in these flows:
 - Suppressions need a specific rule and a reason: `//gosec:disable G304 // Reason.` or `//nolint:rule // Reason.`
 - Doc comments are full sentences that end with a period, and use doc links (`[pkg.Name]`). A link to a package that the file doesn't import needs the full import path.
 - Avoid new dependencies unless they clearly earn their place.
+
+## Rust Port
+
+The Rust code lives next to the Go code: `Cargo.toml` and `src/` at the root, one package with a library (`expeditor`) and a binary (`expo`). It is ported one component at a time, and the Go code is removed only when the port is complete.
+
+| Path | Role | Status |
+| --- | --- | --- |
+| `src/main.rs`, `src/cli.rs` | Binary: command line, startup, signal handling, process exit | No HTTP server to start yet |
+| `src/config.rs` | TOML configuration file and its defaults | No validation yet, `[webhook]` is parsed but unused |
+| `src/logging.rs` | `tracing` subscriber: text on STDOUT, or JSON on STDERR | No per-test logger yet |
+| `src/temporal.rs` | Temporal client and worker lifecycle | Placeholder activity, no shutdown timeouts yet |
+| - | HTTP server (`pkg/http`) | Not started |
+
+Commands:
+
+- Build: `cargo build` (the binary is `target/debug/expo`). Compile without building, for fast feedback: `cargo check`.
+- Tests: `cargo test`. None of them needs a Temporal server yet.
+- Lint and format without modifying files: `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check`. Plain `cargo fmt` rewrites files.
+
+Rules:
+
+- The rules of this file that aren't about Go apply to the Rust code too: the startup and shutdown flows, the configuration file, the output streams, TLS, and the testing principles. Port the behavior that the documents and the Go tests describe, not the Go code line by line.
+- Write idiomatic Rust. Signs of transliterated Go: `Arc<Mutex<_>>` or `.clone()` only to satisfy the borrow checker, empty strings or zeros that mean "unset" instead of `Option` or an `enum`, blocking calls in async code, and a context parameter that only carries a logger.
+- Only `src/main.rs` exits the process. Everything else returns errors: a `thiserror` enum per module in the library, `anyhow` only in the binary. Clippy denies `unwrap`, `expect`, and `panic!` outside tests, and `unsafe` is forbidden.
+- A shutdown request is a `tokio_util::sync::CancellationToken`, where the Go code uses a `context.Context`.
+- Log with the `tracing` macros. `logging::init` installs the only subscriber, and the Temporal SDK logs through it too. `--debug` lowers the level only for the crates in `DEBUG_TARGETS`, because the debug records of the HTTP/2 and gRPC crates are a flood.
+- `Cargo.lock` is committed, and CI builds with `--locked`.
+
+Temporal Rust SDK (`temporalio-*` crates):
+
+- It became generally available in September 2026, later than the training data of most models, and its API differs from the pre-release one. Don't write SDK code from memory: read the crate's source and its `examples/` directory at the version in `Cargo.lock`, under `~/.cargo/registry/src/`, or on docs.rs.
+- A worker with no workflows and no activities registered is an error, unlike in Go. `temporal::Placeholder` exists only for that, until there is something real to register.
+- The `#[activities]` macro expands to code that uses the `futures` and `tokio` crates, so both must stay direct dependencies.
+- The `vendored-protox` feature of `temporalio-client` compiles the Protobuf files in pure Rust. Without it, the build needs `protoc`.
+- `default_versioning_behavior` requires `use_worker_versioning(true)`, otherwise the worker fails to start.
+- The future of `Worker::run` and `Worker::run_until` isn't `Send`: await it in the root task, don't pass it to `tokio::spawn`.
+- `ConnectionOptions::connect_timeout` covers only the TCP and TLS handshakes, not the first call to the server. `temporal::CONNECT_TIMEOUT` bounds the whole attempt.
 
 ## Known Temporary Gaps
 

@@ -1,4 +1,5 @@
 /expo
+/target/
 /config/
 /dist/
 /junit.xml
