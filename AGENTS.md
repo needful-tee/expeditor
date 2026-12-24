@@ -94,6 +94,7 @@ The Rust code lives next to the Go code: `Cargo.toml` and `src/` at the root, on
 | Path | Role | Status |
 | --- | --- | --- |
 | `src/main.rs`, `src/cli.rs` | Binary: command line, startup, signal handling, process exit | No HTTP server to start yet |
+| `build.rs` | Build script: the version that the binary reports, and that its worker uses as its build ID | No release workflow uses it yet |
 | `src/config.rs` | TOML configuration file and its defaults | No validation yet, `[webhook]` is parsed but unused |
 | `src/logging.rs` | `tracing` subscriber: text on STDOUT, or JSON on STDERR | No per-test logger yet |
 | `src/temporal.rs` | Temporal client and worker lifecycle | Placeholder activity, no shutdown timeouts yet |
@@ -113,6 +114,7 @@ Rules:
 - A shutdown request is a `tokio_util::sync::CancellationToken`, where the Go code uses a `context.Context`.
 - Log with the `tracing` macros. `logging::init` installs the only subscriber, and the Temporal SDK logs through it too. `--debug` lowers the level only for the crates in `DEBUG_TARGETS`, because the debug records of the HTTP/2 and gRPC crates are a flood.
 - `Cargo.lock` is committed, and CI builds with `--locked`.
+- The version of a release build is the one in `Cargo.toml`: a release is a clean checkout of the tag of that version (`1.2.3` or `v1.2.3`). Any other build reports the output of `git describe --tags --always --dirty`. Read it with `expo --version`, not from `Cargo.toml`.
 
 Temporal Rust SDK (`temporalio-*` crates):
 

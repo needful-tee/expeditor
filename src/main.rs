@@ -14,7 +14,8 @@ use tracing::{error, info, warn};
 use crate::cli::Cli;
 
 /// Version of this binary, which is also the build ID of its Temporal worker.
-const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// The build script (`build.rs`) computes it.
+const VERSION: &str = env!("EXPO_VERSION");
 
 fn main() -> ExitCode {
     let cli = Cli::parse();

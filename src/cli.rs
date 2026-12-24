@@ -7,7 +7,7 @@ use expeditor::config::DEFAULT_PATH;
 
 /// Expeditor unifies SCM, instant messaging, and AI platforms to accelerate code reviews
 #[derive(Debug, Parser)]
-#[command(name = "expo", version)]
+#[command(name = "expo", version = crate::VERSION)]
 pub struct Cli {
     /// Log debug-level messages and above [default: info-level and above]
     #[arg(short, long)]
