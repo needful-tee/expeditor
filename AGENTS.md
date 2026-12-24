@@ -97,29 +97,45 @@ The Rust code lives next to the Go code: `Cargo.toml` and `src/` at the root, on
 | `build.rs` | Build script: the version that the binary reports, and that its worker uses as its build ID | No release workflow uses it yet |
 | `src/config.rs` | TOML configuration file and its defaults | No validation yet, `[webhook]` is parsed but unused |
 | `src/logging.rs` | `tracing` subscriber: text on STDOUT, or JSON on STDERR | No per-test logger yet |
-| `src/temporal.rs` | Temporal client and worker lifecycle | Placeholder activity, no shutdown timeouts yet |
+| `src/shutdown.rs` | The deadline of a shutdown | - |
+| `src/temporal.rs`, `src/temporal/` | Temporal client and worker lifecycle, activities | Placeholder activity, no cancellation period for activities yet |
 | - | HTTP server (`pkg/http`) | Not started |
 
-Commands:
+Commands, all of which CI runs in `.github/workflows/ci-rust.yml`, a separate workflow from the Go one:
 
 - Build: `cargo build` (the binary is `target/debug/expo`). Compile without building, for fast feedback: `cargo check`.
 - Tests: `cargo test`. None of them needs a Temporal server yet.
-- Lint and format without modifying files: `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check`. Plain `cargo fmt` rewrites files.
+- Format: `cargo +nightly-2026-12-23 fmt`, which **modifies files**. Add `--check` to only report. `rustfmt.toml` uses unstable options (import groups, comment wrapping), so plain `cargo fmt` formats differently: don't use it. Install that toolchain with `rustup toolchain install nightly-2026-12-23 --profile minimal --component rustfmt`.
+- Lint: `cargo clippy --all-targets -- -D warnings`. Apply its automatic fixes, which **modifies files**: `cargo clippy --fix --all-targets --allow-dirty --allow-staged`.
+- Documentation: `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --document-private-items`.
+- Dependencies (`deny.toml`) and spelling (`_typos.toml`): `cargo deny check` and `typos`. Install them with `cargo install --locked cargo-deny typos-cli`.
 
 Rules:
 
 - The rules of this file that aren't about Go apply to the Rust code too: the startup and shutdown flows, the configuration file, the output streams, TLS, and the testing principles. Port the behavior that the documents and the Go tests describe, not the Go code line by line.
 - Write idiomatic Rust. Signs of transliterated Go: `Arc<Mutex<_>>` or `.clone()` only to satisfy the borrow checker, empty strings or zeros that mean "unset" instead of `Option` or an `enum`, blocking calls in async code, and a context parameter that only carries a logger.
-- Only `src/main.rs` exits the process. Everything else returns errors: a `thiserror` enum per module in the library, `anyhow` only in the binary. Clippy denies `unwrap`, `expect`, and `panic!` outside tests, and `unsafe` is forbidden.
+- Only `src/main.rs` exits the process. Everything else returns errors: a `thiserror` type per module in the library, `anyhow` only in the binary.
 - A shutdown request is a `tokio_util::sync::CancellationToken`, where the Go code uses a `context.Context`.
+- A shutdown has one deadline, unlike in the Go code: `SHUTDOWN_TIMEOUT` in `src/main.rs`, from the request to the exit. `main` runs every long-lived component inside `shutdown::within_deadline`, which drops a component that is still running at the deadline, and the process then exits with status 1. Keep the deadline below the limit of the runtime environment, and don't add per-component budgets that have to add up.
+- Use `tokio::time` for sleeping, timeouts, and measuring time, so that tests can run on a paused clock (`#[tokio::test(start_paused = true)]`) without waiting in real time. That clock also jumps ahead while a test waits for real I/O, so such tests need in-memory I/O (e.g., `tokio::io::duplex`), not sockets or a Temporal server.
 - Log with the `tracing` macros. `logging::init` installs the only subscriber, and the Temporal SDK logs through it too. `--debug` lowers the level only for the crates in `DEBUG_TARGETS`, because the debug records of the HTTP/2 and gRPC crates are a flood.
 - `Cargo.lock` is committed, and CI builds with `--locked`.
 - The version of a release build is the one in `Cargo.toml`: a release is a clean checkout of the tag of that version (`1.2.3` or `v1.2.3`). Any other build reports the output of `git describe --tags --always --dirty`. Read it with `expo --version`, not from `Cargo.toml`.
 
+Lint and style:
+
+- `rust-toolchain.toml` pins the toolchain, so that a new Rust release can't add lints behind CI's back. To upgrade, change it together with `rust-version` in `Cargo.toml`, and fix what the new lints report. The nightly version for formatting is in the commands above and in the CI workflow.
+- The lints are in `Cargo.toml` (`[lints]`), with their settings in `clippy.toml`. Outside tests, they reject `unwrap`, `expect`, `panic!`, and indexing that can panic. Everywhere, they reject `process::exit`, printing (`println!`, `eprintln!`, `dbg!`), and `unsafe`.
+- Suppress a lint with `#[expect(lint, reason = "...")]` on the smallest item that needs it, never with `#[allow]`: an expectation fails when it is no longer needed. To change a lint for the whole crate, edit `Cargo.toml` and say why in a comment.
+- The macros of the Temporal SDK generate code that some lints reject. Keep activities and workflows in modules of their own (`src/temporal/activities.rs`), whose first lines expect those lints.
+- Tests live in a `tests` module at the end of the file that they test. A test of an error calls `unwrap_err`, or matches the variant with `matches!`.
+- `deny.toml` allows only permissive licenses. A dependency with another license needs a decision, not just a new line there.
+- Line length is 100 columns, for code and comments alike. rustfmt wraps both, and groups imports: the standard library, other crates, then this crate.
+
 Temporal Rust SDK (`temporalio-*` crates):
 
 - It became generally available in September 2026, later than the training data of most models, and its API differs from the pre-release one. Don't write SDK code from memory: read the crate's source and its `examples/` directory at the version in `Cargo.lock`, under `~/.cargo/registry/src/`, or on docs.rs.
-- A worker with no workflows and no activities registered is an error, unlike in Go. `temporal::Placeholder` exists only for that, until there is something real to register.
+- A worker with no workflows and no activities registered is an error, unlike in Go. `temporal::activities::Placeholder` exists only for that, until there is something real to register.
 - The `#[activities]` macro expands to code that uses the `futures` and `tokio` crates, so both must stay direct dependencies.
 - The `vendored-protox` feature of `temporalio-client` compiles the Protobuf files in pure Rust. Without it, the build needs `protoc`.
 - `default_versioning_behavior` requires `use_worker_versioning(true)`, otherwise the worker fails to start.

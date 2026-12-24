@@ -4,7 +4,11 @@ use std::io;
 
 use tracing::Level;
 use tracing_subscriber::{
-    Layer, filter::Targets, fmt, layer::SubscriberExt, util::SubscriberInitExt, util::TryInitError,
+    Layer as _,
+    filter::Targets,
+    fmt,
+    layer::SubscriberExt as _,
+    util::{SubscriberInitExt as _, TryInitError},
 };
 
 /// Crates whose debug-level records `--debug` shows: Expeditor itself (the library and the binary),

@@ -9,10 +9,8 @@ use temporalio_client::{
 use temporalio_common::worker::{
     VersioningBehavior, WorkerDeploymentOptions, WorkerDeploymentVersion,
 };
-use temporalio_macros::activities;
 use temporalio_sdk::{
     Runtime, Worker, WorkerOptions,
-    activities::{ActivityContext, ActivityError},
     error::{RuntimeError, WorkerCreateError, WorkerRunError},
     runtime::RuntimeOptions,
 };
@@ -22,6 +20,8 @@ use tracing::info;
 use url::Url;
 
 use crate::config;
+
+pub mod activities;
 
 /// Name of the Worker Deployment that versioned workers belong to.
 pub const DEPLOYMENT_NAME: &str = "expeditor";
@@ -64,6 +64,11 @@ pub enum Error {
 ///
 /// Fails when the server is unreachable or too slow (there are no retries), when the worker
 /// can't be created, and when a running worker stops by itself because of an unrecoverable problem.
+#[expect(
+    clippy::future_not_send,
+    reason = "The SDK runs workflows on the thread that awaits the worker, so its future isn't \
+              `Send`."
+)]
 pub async fn run_worker(
     config: &config::Temporal,
     build_id: &str,
@@ -83,7 +88,7 @@ pub async fn run_worker(
     let client = Client::new(connection, ClientOptions::new(&config.namespace).build())?;
 
     let options = WorkerOptions::new(&config.task_queue)
-        .register_activities(Placeholder)
+        .register_activities(activities::Placeholder)
         .deployment_options(deployment_options(config.no_version, build_id))
         .build();
     let worker = Worker::new(&runtime, client, options)?;
@@ -122,23 +127,6 @@ fn deployment_options(no_version: bool, build_id: &str) -> WorkerDeploymentOptio
         .use_worker_versioning(true)
         .default_versioning_behavior(VersioningBehavior::AutoUpgrade)
         .build()
-}
-
-/// Stands in for Expeditor's workflows and activities until they exist:
-/// the Temporal SDK refuses to create a worker with nothing registered.
-pub struct Placeholder;
-
-#[activities]
-impl Placeholder {
-    /// Does nothing.
-    ///
-    /// # Errors
-    ///
-    /// Never fails.
-    #[activity]
-    pub fn noop(_ctx: ActivityContext) -> Result<(), ActivityError> {
-        Ok(())
-    }
 }
 
 #[cfg(test)]

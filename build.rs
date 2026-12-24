@@ -7,9 +7,9 @@ fn main() {
     println!("cargo::rustc-env=EXPO_VERSION={}", version());
 
     // Cargo reruns this script only when one of these paths changes. The version of a local build
-    // also depends on the commits and the tags of its repository, which aren't files of the package.
-    // The "dirty" mark can still be stale, until the next build after a change in one of these paths:
-    // it describes all the tracked files of the repository, not only the Rust ones.
+    // also depends on the commits and the tags of its repository, which aren't files of the
+    // package. The "dirty" mark can still be stale, until the next build after a change in one of
+    // these paths: it describes all the tracked files of the repository, not only the Rust ones.
     for path in ["build.rs", "Cargo.toml", "Cargo.lock", "src"] {
         println!("cargo::rerun-if-changed={path}");
     }

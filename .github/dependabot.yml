@@ -12,6 +12,17 @@ updates:
         patterns:
           - "*"
 
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ":robot: build(deps)"
+    groups:
+      cargo:
+        patterns:
+          - "*"
+
   - package-ecosystem: gomod
     directory: /
     schedule:

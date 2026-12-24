@@ -2,11 +2,11 @@
 
 mod cli;
 
-use std::{io, process::ExitCode};
+use std::{io, process::ExitCode, time::Duration};
 
-use anyhow::Context;
-use clap::Parser;
-use expeditor::{config::Config, logging, temporal};
+use anyhow::Context as _;
+use clap::Parser as _;
+use expeditor::{config::Config, logging, shutdown::within_deadline, temporal};
 use tokio::signal::unix::{Signal, SignalKind, signal};
 use tokio_util::sync::CancellationToken;
 use tracing::{error, info, warn};
@@ -17,10 +17,18 @@ use crate::cli::Cli;
 /// The build script (`build.rs`) computes it.
 const VERSION: &str = env!("EXPO_VERSION");
 
+/// How long a graceful shutdown may take, from the request to the exit of the process. It has to
+/// be shorter than the time that the runtime environment allows before it kills the process:
+/// 30 seconds by default in Kubernetes.
+const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(25);
+
+#[expect(
+    clippy::print_stderr,
+    reason = "Until logging works, errors are plain text on STDERR."
+)]
 fn main() -> ExitCode {
     let cli = Cli::parse();
 
-    // Until logging works, errors are plain text on STDERR.
     let config = match init(&cli) {
         Ok(config) => config,
         Err(err) => {
@@ -53,13 +61,19 @@ fn run(config: &Config) -> anyhow::Result<()> {
         .build()
         .context("failed to start the async runtime")?;
 
-    runtime.block_on(async {
+    let result = runtime.block_on(async {
         let shutdown = CancellationToken::new();
         listen_for_signals(shutdown.clone()).context("failed to listen for signals")?;
 
-        temporal::run_worker(&config.temporal, VERSION, shutdown).await?;
+        let worker = temporal::run_worker(&config.temporal, VERSION, shutdown.clone());
+        // The outer error is the deadline of the shutdown, and the inner one is the worker's own.
+        within_deadline(worker, &shutdown, SHUTDOWN_TIMEOUT).await??;
         Ok(())
-    })
+    });
+
+    // Dropping the runtime would wait for whatever still runs in the background, without a limit.
+    runtime.shutdown_background();
+    result
 }
 
 /// Handles SIGINT and SIGTERM in a background task, which ends with the async runtime: the first
@@ -73,10 +87,13 @@ fn listen_for_signals(shutdown: CancellationToken) -> io::Result<()> {
         info!(signal = name, "shutdown requested");
         shutdown.cancel();
 
-        // Tokio keeps intercepting these signals for the rest of the process's life, so
-        // without this, nothing but SIGKILL could end a shutdown that takes too long.
         let name = next_signal(&mut interrupt, &mut terminate).await;
         warn!(signal = name, "shutdown interrupted, exiting immediately");
+        #[expect(
+            clippy::exit,
+            reason = "Tokio keeps intercepting these signals for the rest of the process's life, \
+                      so without this, nothing but SIGKILL could interrupt a shutdown."
+        )]
         std::process::exit(1);
     });
     Ok(())

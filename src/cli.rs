@@ -8,14 +8,14 @@ use expeditor::config::DEFAULT_PATH;
 /// Expeditor unifies SCM, instant messaging, and AI platforms to accelerate code reviews
 #[derive(Debug, Parser)]
 #[command(name = "expo", version = crate::VERSION)]
-pub struct Cli {
+pub(crate) struct Cli {
     /// Log debug-level messages and above [default: info-level and above]
     #[arg(short, long)]
-    pub debug: bool,
+    pub(crate) debug: bool,
 
     /// Output logs to stderr in JSON format [default: stdout with ANSI colors]
     #[arg(short, long)]
-    pub json: bool,
+    pub(crate) json: bool,
 
     #[arg(
         short,
@@ -23,12 +23,12 @@ pub struct Cli {
         value_name = "FILE",
         help = format!("Path to a TOML configuration file [default: {DEFAULT_PATH}, if it exists]")
     )]
-    pub config: Option<PathBuf>,
+    pub(crate) config: Option<PathBuf>,
 }
 
 #[cfg(test)]
 mod tests {
-    use clap::CommandFactory;
+    use clap::CommandFactory as _;
 
     use super::*;
 
@@ -66,8 +66,8 @@ mod tests {
 
     #[test]
     fn invalid_arguments_are_rejected() {
-        assert!(Cli::try_parse_from(["expo", "stray"]).is_err());
-        assert!(Cli::try_parse_from(["expo", "--unknown"]).is_err());
-        assert!(Cli::try_parse_from(["expo", "--config"]).is_err());
+        for argument in ["stray", "--unknown", "--config"] {
+            Cli::try_parse_from(["expo", argument]).unwrap_err();
+        }
     }
 }

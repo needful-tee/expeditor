@@ -68,7 +68,8 @@ pub enum Error {
 }
 
 impl Config {
-    /// Loads the configuration file at the given path, or the one at [`DEFAULT_PATH`] when there is no path.
+    /// Loads the configuration file at the given path, or the one at [`DEFAULT_PATH`] when there is
+    /// no path.
     ///
     /// The default file is optional: without it, every key has its default value.
     ///
@@ -155,9 +156,9 @@ mod tests {
 
     #[test]
     fn unknown_keys_are_rejected() {
-        assert!(toml::from_str::<Config>("unknown = 1").is_err());
-        assert!(toml::from_str::<Config>("[temporal]\nunknown = 1").is_err());
-        assert!(toml::from_str::<Config>("[unknown]").is_err());
+        for text in ["unknown = 1", "[temporal]\nunknown = 1", "[unknown]"] {
+            toml::from_str::<Config>(text).unwrap_err();
+        }
     }
 
     #[test]

@@ -1,0 +1,6 @@
+# The toolchain that builds, tests, and lints this crate, here and in CI. A pinned version keeps
+# the lints reproducible: every Rust release adds some, and CI treats their warnings as errors.
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "rustfmt"]
+profile = "minimal"
