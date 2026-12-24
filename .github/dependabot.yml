@@ -5,6 +5,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Wait before proposing a new release: a compromised or broken one is usually caught within days.
+    cooldown:
+      default-days: 3
     commit-message:
       prefix: ":robot: ci(deps)"
     groups:
@@ -16,6 +19,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Wait before proposing a new release: a compromised or broken one is usually caught within days.
+    cooldown:
+      default-days: 3
     commit-message:
       prefix: ":robot: build(deps)"
     groups:
@@ -27,6 +33,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Wait before proposing a new release: a compromised or broken one is usually caught within days.
+    cooldown:
+      default-days: 3
     commit-message:
       prefix: ":robot: build(deps)"
     groups:

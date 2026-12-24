@@ -1,0 +1,15 @@
+{
+    // Check with Clippy on save, like CI does, instead of the default "cargo check".
+    "rust-analyzer.check.command": "clippy",
+    // "rustfmt.toml" uses unstable options, so formatting needs the same nightly rustfmt as CI.
+    "rust-analyzer.rustfmt.extraArgs": [
+        "+nightly-2026-12-23"
+    ],
+    "[rust]": {
+        "editor.defaultFormatter": "rust-lang.rust-analyzer",
+        "editor.formatOnSave": true,
+        "editor.rulers": [
+            100
+        ]
+    }
+}

@@ -124,7 +124,7 @@ Rules:
 
 Lint and style:
 
-- `rust-toolchain.toml` pins the toolchain, so that a new Rust release can't add lints behind CI's back. To upgrade, change it together with `rust-version` in `Cargo.toml`, and fix what the new lints report. The nightly version for formatting is in the commands above and in the CI workflow.
+- `rust-toolchain.toml` pins the toolchain, so that a new Rust release can't add lints behind CI's back. To upgrade, change it together with `rust-version` in `Cargo.toml`, and fix what the new lints report. The nightly version for formatting is in three places: the commands above, the CI workflow, and `.vscode/settings.json`.
 - The lints are in `Cargo.toml` (`[lints]`), with their settings in `clippy.toml`. Outside tests, they reject `unwrap`, `expect`, `panic!`, and indexing that can panic. Everywhere, they reject `process::exit`, printing (`println!`, `eprintln!`, `dbg!`), and `unsafe`.
 - Suppress a lint with `#[expect(lint, reason = "...")]` on the smallest item that needs it, never with `#[allow]`: an expectation fails when it is no longer needed. To change a lint for the whole crate, edit `Cargo.toml` and say why in a comment.
 - The macros of the Temporal SDK generate code that some lints reject. Keep activities and workflows in modules of their own (`src/temporal/activities.rs`), whose first lines expect those lints.
