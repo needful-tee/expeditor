@@ -2,5 +2,5 @@
 # the lints reproducible: every Rust release adds some, and CI treats their warnings as errors.
 [toolchain]
 channel = "1.100.1"
-components = ["clippy", "rustfmt"]
+components = ["clippy", "rust-src", "rustfmt"] # rust-analyzer needs "rust-src".
 profile = "minimal"
