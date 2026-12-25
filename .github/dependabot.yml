@@ -42,3 +42,14 @@ updates:
       gomod:
         patterns:
           - "*"
+
+  # The pinned version in "rust-toolchain.toml". The nightly version for formatting isn't in that file.
+  - package-ecosystem: rust-toolchain
+    directory: /
+    schedule:
+      interval: weekly
+    # Wait before proposing a new release: a compromised or broken one is usually caught within days.
+    cooldown:
+      default-days: 3
+    commit-message:
+      prefix: ":robot: build(deps)"

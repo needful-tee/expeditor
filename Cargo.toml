@@ -2,7 +2,7 @@
 name = "expeditor"
 version = "0.0.0"
 edition = "2024"
-rust-version = "1.100" # Keep in sync with "rust-toolchain.toml", the only version that CI tests.
+rust-version = "1.100" # The minimum. CI uses the version in "rust-toolchain.toml", which can be newer.
 description = "Unifies SCM, instant messaging, and AI platforms to accelerate code reviews"
 license = "Apache-2.0"
 repository = "https://github.com/needful-tee/expeditor"
