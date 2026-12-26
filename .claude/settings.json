@@ -1,0 +1,16 @@
+{
+  "enabledPlugins": {
+    "gopls-lsp@claude-plugins-official": true,
+    "rust-analyzer-lsp@claude-plugins-official": true,
+    "temporal@temporal-marketplace": true
+  },
+  "extraKnownMarketplaces": {
+    "temporal-marketplace": {
+      "source": {
+        "source": "github",
+        "repo": "temporalio/claude-temporal-plugin"
+      },
+      "autoUpdate": true
+    }
+  }
+}

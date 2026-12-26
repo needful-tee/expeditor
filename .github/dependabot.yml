@@ -1,11 +1,21 @@
+# https://docs.github.com/en/code-security/concepts/supply-chain-security/about-the-dependabot-yml-file
+# https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference
 version: 2
+
+multi-ecosystem-groups:
+  full-stack:
+    schedule:
+      interval: weekly
+      day: sunday
+    commit-message:
+      prefix: ":robot: build(deps)"
 
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
-    # Wait before proposing a new release: a compromised or broken one is usually caught within days.
+      day: saturday
     cooldown:
       default-days: 3
     commit-message:
@@ -15,41 +25,23 @@ updates:
         patterns:
           - "*"
 
-  - package-ecosystem: cargo
+  - package-ecosystem: rust-toolchain
     directory: /
-    schedule:
-      interval: weekly
-    # Wait before proposing a new release: a compromised or broken one is usually caught within days.
+    patterns: ["*"]
+    multi-ecosystem-group: "full-stack"
     cooldown:
       default-days: 3
-    commit-message:
-      prefix: ":robot: build(deps)"
-    groups:
-      cargo:
-        patterns:
-          - "*"
+
+  - package-ecosystem: cargo
+    directory: /
+    patterns: ["*"]
+    multi-ecosystem-group: "full-stack"
+    cooldown:
+      default-days: 3
 
   - package-ecosystem: gomod
     directory: /
-    schedule:
-      interval: weekly
-    # Wait before proposing a new release: a compromised or broken one is usually caught within days.
+    patterns: ["*"]
+    multi-ecosystem-group: "full-stack"
     cooldown:
       default-days: 3
-    commit-message:
-      prefix: ":robot: build(deps)"
-    groups:
-      gomod:
-        patterns:
-          - "*"
-
-  # The pinned version in "rust-toolchain.toml". The nightly version for formatting isn't in that file.
-  - package-ecosystem: rust-toolchain
-    directory: /
-    schedule:
-      interval: weekly
-    # Wait before proposing a new release: a compromised or broken one is usually caught within days.
-    cooldown:
-      default-days: 3
-    commit-message:
-      prefix: ":robot: build(deps)"

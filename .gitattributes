@@ -1,8 +1,8 @@
 # Auto-detect text files and normalize line endings to LF on commit.
 * text=auto
 
-# More LF enforcement, even in Windows checkouts: CRLF breaks shell
-# scripts and Dockerfiles in Linux containers, and gofmt and rustfmt expect LF.
+# More LF enforcement, even in Windows checkouts: CRLF breaks shell scripts
+# and Dockerfiles in Linux containers, and gofmt and rustfmt expect LF.
 Dockerfile text eol=lf
 *.fixture  text eol=lf
 *.go       text eol=lf diff=golang

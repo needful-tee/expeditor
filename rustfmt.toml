@@ -1,10 +1,14 @@
 # Formatting needs a nightly rustfmt, because of the unstable options below: see the "Rust Port"
 # commands in AGENTS.md. A stable rustfmt ignores them with a warning, and formats the rest.
+# Reference: https://rust-lang.github.io/rustfmt/
 
+# "cargo fmt" and rust-analyzer take the edition from "Cargo.toml". This copy is for running
+# rustfmt on a file directly, and the style edition follows it: keep the two in sync.
+edition = "2024"
+
+hex_literal_case = "Upper"
 newline_style = "Unix"
-style_edition = "2024"
 use_field_init_shorthand = true
-use_try_shorthand = true
 
 # Unstable options.
 comment_width = 100
@@ -14,10 +18,8 @@ format_code_in_doc_comments = true
 format_macro_matchers = true
 format_strings = true
 group_imports = "StdExternalCrate"
-hex_literal_case = "Upper"
 imports_granularity = "Crate"
 normalize_comments = true
 normalize_doc_attributes = true
 reorder_impl_items = true
-unstable_features = true
 wrap_comments = true

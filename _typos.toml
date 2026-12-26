@@ -1,7 +1,5 @@
 # Spell checker for code, comments, and documents: https://github.com/crate-ci/typos
+# See also: https://github.com/crate-ci/typos/blob/main/docs/reference.md
 
 [default]
 locale = "en-us"
-
-[files]
-extend-exclude = ["Cargo.lock", "go.sum"]

@@ -1,12 +1,14 @@
+# https://doc.rust-lang.org/cargo/reference/index.html
+
 [package]
 name = "expeditor"
 version = "0.0.0"
 edition = "2024"
-rust-version = "1.101" # Follows "rust-toolchain.toml": Clippy and Cargo hold back for an older one.
+rust-version = "1.101"  # Follows "rust-toolchain.toml": Clippy and Cargo hold back for an older one.
 description = "Unifies SCM, instant messaging, and AI platforms to accelerate code reviews"
-license = "Apache-2.0"
-repository = "https://github.com/needful-tee/expeditor"
 readme = "README.md"
+repository = "https://github.com/needful-tee/expeditor"
+license = "Apache-2.0"
 keywords = ["code-review", "github", "slack", "temporal"]
 categories = ["command-line-utilities", "development-tools"]
 publish = false
@@ -35,11 +37,115 @@ url = "2.5.9"
 [dev-dependencies]
 tokio = { version = "1.55.0", features = ["test-util"] }
 
-# Lints are warnings, so that they don't get in the way while the code is in flux.
-# CI turns them into errors: "cargo clippy --all-targets -- -D warnings".
-# A lint that is wrong about some code gets an "#[expect(lint, reason = "...")]" there.
+# Most lints are warnings, so that they don't get in the way while the code is in flux.
+# The CI workflow in GitHub turns them into errors: "cargo clippy ... -- -D warnings".
+# A few are errors everywhere, on purpose: "forbid", which can't even be suppressed,
+# and "deny", which keep the code from crashing or exiting the process.
+# Suppress false positives with "#[expect(lint, reason = "...")]".
+
+[lints.clippy]
+# Keep the order as written: sorting by name messes up the blocks.
+# tombi: format.rules.table-keys-order.disabled = true
+
+# Whole groups, on top of the default ones (correctness, suspicious, style, complexity, perf).
+cargo = { level = "warn", priority = -1 }
+nursery = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+
+# Exceptions to these groups.
+multiple_crate_versions = "allow"  # Not ours to fix: "cargo deny check bans" reports them.
+option_if_let_else = "allow"  # Its "map_or_else" is often harder to read than the "match".
+redundant_pub_crate = "allow"  # Contradicts the "unreachable_pub" lint of the compiler.
+significant_drop_tightening = "allow"  # Too many false positives.
+
+# The "restriction" group isn't meant to be enabled as a whole: these are the ones worth having.
+
+# No way to crash, or to exit behind the back of "main".
+exit = "deny"
+expect_used = "deny"
+get_unwrap = "deny"
+indexing_slicing = "deny"
+infinite_loop = "deny"
+panic = "deny"
+panic_in_result_fn = "deny"
+string_slice = "deny"
+todo = "deny"
+unimplemented = "deny"
+unreachable = "deny"
+unwrap_in_result = "deny"
+unwrap_used = "deny"
+
+# No output except log records.
+dbg_macro = "warn"
+print_stderr = "warn"
+print_stdout = "warn"
+
+# No ignored errors, and no lost causes.
+let_underscore_must_use = "warn"
+map_err_ignore = "warn"
+try_err = "warn"
+unused_result_ok = "warn"
+
+# No silent suppressions: "expect" fails when it becomes unnecessary, unlike "allow".
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+
+# No lossy or surprising conversions and arithmetic.
+as_conversions = "warn"
+float_cmp_const = "warn"
+fn_to_numeric_cast_any = "warn"
+lossy_float_literal = "warn"
+
+# Workflows must be deterministic, and the iteration order of hash maps and sets isn't.
+iter_over_hash_type = "warn"
+
+# Exhaustive matches, so that a new enum variant is a compile error wherever it matters.
+rest_pat_in_fully_bound_structs = "warn"
+wildcard_enum_match_arm = "warn"
+
+# Shared state and resources.
+clone_on_ref_ptr = "warn"
+mem_forget = "warn"
+mutex_atomic = "warn"
+mutex_integer = "warn"
+rc_buffer = "warn"
+rc_mutex = "warn"
+
+# Tests.
+assertions_on_result_states = "warn"
+redundant_test_prefix = "warn"
+tests_outside_test_module = "warn"
+
+# One way to write it.
+deref_by_slicing = "warn"
+empty_drop = "warn"
+empty_enum_variants_with_brackets = "warn"
+empty_structs_with_brackets = "warn"
+filetype_is_file = "warn"
+format_push_string = "warn"
+if_then_some_else_none = "warn"
+let_underscore_untyped = "warn"
+mixed_read_write_in_expression = "warn"
+mod_module_files = "warn"
+multiple_inherent_impl = "warn"
+needless_raw_strings = "warn"
+partial_pub_fields = "warn"
+pathbuf_init_then_push = "warn"
+pub_without_shorthand = "warn"
+redundant_type_annotations = "warn"
+renamed_function_params = "warn"
+semicolon_inside_block = "warn"
+str_to_string = "warn"
+unnecessary_self_imports = "warn"
+unneeded_field_pattern = "warn"
+unseparated_literal_suffix = "warn"
+unused_trait_names = "warn"
+verbose_file_reads = "warn"
 
 [lints.rust]
+# Keep the order as written: sorting by name messes up the blocks.
+# tombi: format.rules.table-keys-order.disabled = true
+
 non_ascii_idents = "forbid"
 unsafe_code = "forbid"
 
@@ -75,101 +181,15 @@ variant_size_differences = "warn"
 missing_crate_level_docs = "warn"
 unescaped_backticks = "warn"
 
-[lints.clippy]
-# Whole groups, on top of the default ones (correctness, suspicious, style, complexity, perf).
-cargo = { level = "warn", priority = -1 }
-nursery = { level = "warn", priority = -1 }
-pedantic = { level = "warn", priority = -1 }
-
-# Exceptions to these groups.
-multiple_crate_versions = "allow"      # Not ours to fix: "cargo deny check bans" reports them.
-option_if_let_else = "allow"           # Its "map_or_else" is often harder to read than the "match".
-redundant_pub_crate = "allow"          # Contradicts the "unreachable_pub" lint of the compiler.
-significant_drop_tightening = "allow"  # Too many false positives.
-
-# The "restriction" group isn't meant to be enabled as a whole: these are the ones worth having.
-# No way to crash, or to exit behind the back of "main".
-exit = "deny"
-expect_used = "deny"
-get_unwrap = "deny"
-indexing_slicing = "deny"
-infinite_loop = "deny"
-panic = "deny"
-panic_in_result_fn = "deny"
-string_slice = "deny"
-todo = "deny"
-unimplemented = "deny"
-unreachable = "deny"
-unwrap_in_result = "deny"
-unwrap_used = "deny"
-# No output except log records.
-dbg_macro = "warn"
-print_stderr = "warn"
-print_stdout = "warn"
-# No ignored errors, and no lost causes.
-let_underscore_must_use = "warn"
-map_err_ignore = "warn"
-try_err = "warn"
-unused_result_ok = "warn"
-# No silent suppressions: "expect" fails when it becomes unnecessary, unlike "allow".
-allow_attributes = "warn"
-allow_attributes_without_reason = "warn"
-# No lossy or surprising conversions and arithmetic.
-as_conversions = "warn"
-float_cmp_const = "warn"
-fn_to_numeric_cast_any = "warn"
-lossy_float_literal = "warn"
-# Workflows must be deterministic, and the iteration order of hash maps and sets isn't.
-iter_over_hash_type = "warn"
-# Exhaustive matches, so that a new enum variant is a compile error wherever it matters.
-rest_pat_in_fully_bound_structs = "warn"
-wildcard_enum_match_arm = "warn"
-# Shared state and resources.
-clone_on_ref_ptr = "warn"
-mem_forget = "warn"
-mutex_atomic = "warn"
-mutex_integer = "warn"
-rc_buffer = "warn"
-rc_mutex = "warn"
-# Tests.
-assertions_on_result_states = "warn"
-redundant_test_prefix = "warn"
-tests_outside_test_module = "warn"
-# One way to write it.
-deref_by_slicing = "warn"
-empty_drop = "warn"
-empty_enum_variants_with_brackets = "warn"
-empty_structs_with_brackets = "warn"
-filetype_is_file = "warn"
-format_push_string = "warn"
-if_then_some_else_none = "warn"
-let_underscore_untyped = "warn"
-mixed_read_write_in_expression = "warn"
-mod_module_files = "warn"
-multiple_inherent_impl = "warn"
-needless_raw_strings = "warn"
-partial_pub_fields = "warn"
-pathbuf_init_then_push = "warn"
-pub_without_shorthand = "warn"
-redundant_type_annotations = "warn"
-renamed_function_params = "warn"
-semicolon_inside_block = "warn"
-str_to_string = "warn"
-unnecessary_self_imports = "warn"
-unneeded_field_pattern = "warn"
-unseparated_literal_suffix = "warn"
-unused_trait_names = "warn"
-verbose_file_reads = "warn"
-
-# Debug information only for this crate: its ~300 dependencies would otherwise
-# dominate the link time and the size of debug builds.
+# Debug information only for this crate: otherwise its ~300 dependencies
+# would dominate the link time and the size of debug builds.
 [profile.dev.package."*"]
 debug = false
 
 # A release build is rare and can be slow: optimize across all the crates at once, for a smaller and
 # faster binary. Without symbols, a panic still reports its file and line, but has no backtrace.
 [profile.release]
-codegen-units = 1
-lto = "fat"
-overflow-checks = true # An integer overflow is a bug: fail loudly instead of wrapping around.
 strip = "symbols"
+overflow-checks = true  # An integer overflow is a bug: fail loudly instead of wrapping around.
+lto = "fat"
+codegen-units = 1
