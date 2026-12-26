@@ -7,10 +7,11 @@ edition = "2024"
 rust-version = "1.101"  # Follows "rust-toolchain.toml": Clippy and Cargo hold back for an older one.
 description = "Unifies SCM, instant messaging, and AI platforms to accelerate code reviews"
 readme = "README.md"
+homepage = "https://needful-tee.github.io/expeditor/"
 repository = "https://github.com/needful-tee/expeditor"
 license = "Apache-2.0"
 keywords = ["code-review", "github", "slack", "temporal"]
-categories = ["command-line-utilities", "development-tools"]
+categories = ["development-tools", "network-programming"]
 publish = false
 
 [[bin]]
