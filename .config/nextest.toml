@@ -1,0 +1,20 @@
+# https://nexte.st/docs/configuration/reference/
+
+[profile.default]
+fail-fast = false  # https://nexte.st/docs/running/#failing-fast
+# A test that hangs is killed after 60 seconds: https://nexte.st/docs/features/slow-tests/
+slow-timeout = { period = "30s", terminate-after = 2 }
+
+[[profile.default.overrides]]
+filter = "test(important-test)"
+junit.store-success-output = true
+
+[[profile.default.overrides]]
+filter = "test(known_flaky)"
+junit.flaky-fail-status = "success"  # https://nexte.st/docs/features/retries/
+
+# https://nexte.st/docs/machine-readable/junit/
+
+[profile.ci.junit]
+path = "junit.xml"
+report-skipped = "ignored"

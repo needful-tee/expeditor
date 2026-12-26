@@ -1,0 +1,12 @@
+# The toolchain that builds, tests, and lints this crate, here and in CI.
+# A pinned version keeps the lints reproducible: every Rust release adds some,
+# and CI treats their warnings as errors. Whenever Dependabot proposes a new
+# version: raise "rust-version" in "Cargo.toml" in the same pull request.
+
+[toolchain]
+channel = "1.101.0"
+# "rust-analyzer" needs "rust-src". The "rust-analyzer" component is for tools that run it from the
+# PATH, such as the LSP plugin of Claude Code: VSCode bundles its own. Formatting and coverage need
+# "rustfmt" and "llvm-tools", but from the nightly toolchain (for unstable options and flags).
+components = ["clippy", "rust-analyzer", "rust-src"]
+profile = "minimal"

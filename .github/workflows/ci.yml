@@ -9,6 +9,13 @@ permissions:
   contents: read
   pull-requests: read
 
+env:
+  CARGO_TERM_COLOR: always
+  # The nightly toolchain for the unstable options in "rustfmt.toml", and for branch coverage.
+  # Keep this version in sync with ".vscode/settings.json" and "AGENTS.md". The name starts with
+  # "RUST" on purpose: the key of the build cache includes such variables, so new versions reset it.
+  RUST_NIGHTLY_TOOLCHAIN: nightly-2026-12-24
+
 jobs:
   go-tests:
     name: Go tests
@@ -20,6 +27,14 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+
+      - name: Lint
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: latest
+          # --fix=false: report issues, instead of silently applying the autofixes that ".golangci.yml" enables for local runs.
+          # --timeout=5m: https://github.com/golangci/golangci-lint-action/issues/308
+          args: --fix=false --timeout=5m
       - name: Build
         run: go build -v ./cmd/expo
       # Tests will find this CLI in the PATH and use it as their dev server. Without it, the Temporal SDK downloads it
@@ -33,13 +48,76 @@ jobs:
           go install gotest.tools/gotestsum@c4a0df2e75a225d979a444342dd3db752b53619f # v1.13.0 (not updated by Dependabot)
           gotestsum -f github-actions --junitfile junit.xml -- -race -coverprofile=coverage.out ./pkg/...
 
-      - name: Lint
-        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
-          version: latest
-          # --fix=false: report issues, instead of silently applying the autofixes that ".golangci.yml" enables for local runs.
-          # --timeout=5m: https://github.com/golangci/golangci-lint-action/issues/308
-          args: --fix=false --timeout=5m
+          token: ${{ secrets.CODECOV_TOKEN }}
+          slug: needful-tee/expeditor
+      - name: Upload test analytics to Codecov
+        if: ${{ !cancelled() }}
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          slug: needful-tee/expeditor
+          report_type: test_results
+          files: ./junit.xml
+
+  rust-static-checks:
+    name: Rust static checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Rust toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
+        with:
+          cache: false # Nothing in this job compiles.
+      - name: Install nightly rustfmt
+        run: rustup toolchain install "$RUST_NIGHTLY_TOOLCHAIN" --profile minimal --component rustfmt
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
+        with:
+          tool: cargo-deny
+
+      - name: Check formatting
+        run: cargo "+$RUST_NIGHTLY_TOOLCHAIN" fmt --check
+      - name: Check spelling # Checks the whole repository, not only the Rust code.
+        uses: crate-ci/typos@530a344fe896d73d3051f14d9985d10463c95fba # v1.53.0
+      - name: Check dependencies
+        run: cargo deny --locked check
+
+  rust-tests:
+    name: Rust tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Rust toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
+      - name: Install nightly llvm-cov
+        run: rustup toolchain install "$RUST_NIGHTLY_TOOLCHAIN" --profile minimal --component llvm-tools
+      - name: Install test tools
+        uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
+        with:
+          tool: nextest,cargo-llvm-cov
+
+      - name: Lint
+        run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+      # Branch coverage ("--branch") is unstable, so the tests run on the nightly toolchain, not on the
+      # pinned one. LCOV is the format that carries its results: "--codecov" exports no branch data.
+      - name: Test
+        run: >
+          cargo "+$RUST_NIGHTLY_TOOLCHAIN" llvm-cov nextest
+          --profile ci
+          --all-features
+          --locked
+          --branch
+          --lcov
+          --output-path lcov.info
+      - name: Document
+        run: cargo doc --no-deps --document-private-items --locked
+        env:
+          RUSTDOCFLAGS: -D warnings
 
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
@@ -51,6 +129,6 @@ jobs:
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
-          report_type: test_results
-          files: ./junit.xml
           slug: needful-tee/expeditor
+          report_type: test_results
+          files: target/nextest/ci/junit.xml

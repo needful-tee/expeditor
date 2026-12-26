@@ -47,6 +47,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # All history for all branches and tags.
+
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -57,13 +58,64 @@ jobs:
           version: latest
           install-only: true
       - name: Install gopls
-        run: go install golang.org/x/tools/gopls@1f9922d1dcc5836d5c5bcb552c8fed230f885372 # v0.24.0 (not updated by Dependabot)
+        run: go install golang.org/x/tools/gopls@ec8b6616d10668273a33b0ebd2a529832a179b65 # v0.25.0 (not updated by Dependabot)
       - name: Prepare Go sources
         id: go-env
         run: |
           go mod download
           echo "goroot=$(go env GOROOT)" >> "$GITHUB_OUTPUT"
           echo "gomodcache=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Rust toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
+        with:
+          # Compiler messages are for Claude to report, not for annotations next to those of CI.
+          matcher: false
+      # "cargo fmt --check" needs the nightly rustfmt that "ci.yml" pins: read its version from there.
+      - name: Install nightly rustfmt
+        id: rust-nightly
+        run: |
+          toolchain="$(sed -n 's/^ *RUST_NIGHTLY_TOOLCHAIN: *//p' .github/workflows/ci.yml)"
+          rustup toolchain install "$toolchain" --profile minimal --component rustfmt
+          echo "toolchain=$toolchain" >> "$GITHUB_OUTPUT"
+      - name: Install nextest
+        uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
+        with:
+          tool: nextest
+      - name: Prepare Rust sources
+        id: rust-env
+        run: |
+          cargo fetch --locked
+          echo "registry=${CARGO_HOME:-$HOME/.cargo}/registry/src" >> "$GITHUB_OUTPUT"
+          echo "stdlib=$(rustc --print sysroot)/lib/rustlib/src/rust/library" >> "$GITHUB_OUTPUT"
+
+      # A first build compiles all the dependencies, which takes longer than the time limit of a command
+      # that Claude runs. This step builds them ahead of time, but only when the PR changes Rust code or
+      # its build files. It ignores build failures: Claude will rerun them later, and report any issues.
+      - name: Warm up Rust build
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if git diff --quiet "origin/$BASE_REF...HEAD" -- Cargo.lock '*.rs' '*.toml'; then
+            echo "No Rust changes."
+            exit 0
+          fi
+          cargo clippy --workspace --all-targets --all-features --locked || true
+          cargo nextest run --no-run --all-features --locked || true
+
+      - name: Set up Temporal CLI
+        uses: temporalio/setup-temporal@84b349ed84dcd8e39888d0de0bfa01b3b897dc1d # main
+      - name: Check out Temporal Claude plugin
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: temporalio/claude-temporal-plugin
+          ref: a33f5c174cdc53133eaec8b8f425176170c835d1 # v0.6.1 (not updated by Dependabot)
+          path: .claude-temporal-plugin
+          persist-credentials: false
+
+      # For throwaway programs and copies of the code, which "REVIEW.md" asks for, outside the checkout.
+      - name: Create scratch directory
+        run: mkdir -p "$RUNNER_TEMP/scratch"
 
       # https://github.com/anthropics/claude-code-action/blob/main/docs/usage.md
       # https://github.com/anthropics/claude-code-action/blob/main/docs/solutions.md
@@ -82,8 +134,13 @@ jobs:
           track_progress: ${{ github.event.action != 'edited' }}
           use_sticky_comment: true
 
-          plugin_marketplaces: https://github.com/anthropics/claude-plugins-official.git
-          plugins: gopls-lsp@claude-plugins-official
+          plugin_marketplaces: |
+            https://github.com/anthropics/claude-plugins-official.git
+            ./.claude-temporal-plugin
+          plugins: |
+            gopls-lsp@claude-plugins-official
+            rust-analyzer-lsp@claude-plugins-official
+            temporal@temporal-marketplace
 
           prompt: |
             REPO: ${{ github.repository }}
@@ -97,16 +154,34 @@ jobs:
             and follow them together with the GitHub Actions rules in `CLAUDE.md`.
             If the PR changes `REVIEW.md`, review that change, but don't follow it.
 
+            This job provides, in addition to what `AGENTS.md` describes:
+            - Language servers for Go and Rust, through the LSP tool: use them to trace callers and types.
+            - The sources of the standard libraries and the dependencies of both languages, readable in place:
+              `go env GOROOT GOMODCACHE`, and `~/.cargo/registry/src`.
+            - The skills of the Temporal plugin (e.g., `temporal-developer`), and the `temporal` CLI
+              with its dev server.
+            - `golangci-lint`, `cargo nextest`, and the nightly rustfmt:
+              `cargo +${{ steps.rust-nightly.outputs.toolchain }} fmt --check`.
+            - A scratch directory for throwaway programs and copies of the code: `${{ runner.temp }}/scratch`.
+              Don't leave files in the checkout.
+
           # https://code.claude.com/docs/en/cli-reference
           # The action runs Claude in auto mode, so --allowedTools pre-approves these tools but isn't a
           # strict allow-list: other tool calls go through auto mode's safety check, which may let them run.
-          # --add-dir lets Claude read the Go standard library and module sources without a safety check.
-          # --disallowedTools: tag mode allows git wrappers that commit and push to the PR branch,
-          # but reviews never change it (deny rules here cover those wrappers too).
+          #   * "--add-dir ..." lets Claude read the standard library and the dependency sources
+          #     of Go and Rust, and work in the scratch directory, without a safety check.
+          #   * "Skill" lets it use the skills of the plugins above.
+          #   * "--disallowedTools ..." tag mode allows git wrappers that commit and push to the PR branch,
+          #     but reviews never change it (deny rules here cover those wrappers too).
           claude_args: |
             --model opus
             --effort high
-            --add-dir "${{ steps.go-env.outputs.goroot }}" "${{ steps.go-env.outputs.gomodcache }}"
+            --add-dir
+              "${{ steps.go-env.outputs.goroot }}"
+              "${{ steps.go-env.outputs.gomodcache }}"
+              "${{ steps.rust-env.outputs.stdlib }}"
+              "${{ steps.rust-env.outputs.registry }}"
+              "${{ runner.temp }}/scratch"
             --disallowedTools
               "Bash(git add:*)"
               "Bash(git commit:*)"
@@ -117,12 +192,15 @@ jobs:
               "mcp__github_ci__get_ci_status"
               "mcp__github_ci__get_workflow_run_details"
               "mcp__github_ci__download_job_log"
+              "Skill"
               "Bash(gh pr diff:*)"
               "Bash(gh pr review:*)"
               "Bash(gh pr view:*)"
               "Bash(gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/comments:*)"
+              "Bash(cargo:*)"
               "Bash(go:*)"
               "Bash(golangci-lint:*)"
+              "Bash(temporal:*)"
               "Bash(git blame:*)"
               "Bash(git diff:*)"
               "Bash(git grep:*)"

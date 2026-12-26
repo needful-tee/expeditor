@@ -1,0 +1,36 @@
+# Policy for the dependency tree. "cargo deny check" enforces it, locally and in CI.
+# See https://github.com/embarkstudios/cargo-deny and https://embarkstudios.github.io/cargo-deny/
+
+[graph]
+all-features = true
+
+[advisories]
+# A vulnerability anywhere in the tree is an error. An unmaintained crate is an error only as
+# a direct dependency: deeper in the tree, replacing it is up to the crate that depends on it.
+unmaintained = "workspace"
+yanked = "deny"
+# An advisory in the "ignore" list is an error again once a patched version exists.
+patched = "deny"
+
+[bans]
+# Duplicates come from dependencies of dependencies, so they are worth knowing but not an error.
+multiple-versions = "warn"
+wildcards = "deny"
+
+[licenses]
+# Permissive licenses only, which a binary under the Apache License 2.0 can include
+# (see https://spdx.org/licenses/).
+allow = [
+  "0BSD",
+  "Apache-2.0",
+  "BSD-3-Clause",
+  "ISC",
+  "MIT",
+  "MIT-0",
+  "Unicode-3.0",
+  "Zlib",
+]
+
+[sources]
+unknown-git = "deny"
+unknown-registry = "deny"

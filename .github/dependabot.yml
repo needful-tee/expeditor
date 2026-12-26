@@ -1,10 +1,23 @@
+# https://docs.github.com/en/code-security/concepts/supply-chain-security/about-the-dependabot-yml-file
+# https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference
 version: 2
+
+multi-ecosystem-groups:
+  full-stack:
+    schedule:
+      interval: weekly
+      day: sunday
+    commit-message:
+      prefix: ":robot: build(deps)"
 
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+      day: saturday
+    cooldown:
+      default-days: 3
     commit-message:
       prefix: ":robot: ci(deps)"
     groups:
@@ -12,13 +25,23 @@ updates:
         patterns:
           - "*"
 
+  - package-ecosystem: rust-toolchain
+    directory: /
+    patterns: ["*"]
+    multi-ecosystem-group: "full-stack"
+    cooldown:
+      default-days: 3
+
+  - package-ecosystem: cargo
+    directory: /
+    patterns: ["*"]
+    multi-ecosystem-group: "full-stack"
+    cooldown:
+      default-days: 3
+
   - package-ecosystem: gomod
     directory: /
-    schedule:
-      interval: weekly
-    commit-message:
-      prefix: ":robot: build(deps)"
-    groups:
-      gomod:
-        patterns:
-          - "*"
+    patterns: ["*"]
+    multi-ecosystem-group: "full-stack"
+    cooldown:
+      default-days: 3

@@ -156,7 +156,7 @@ Before opening a pull request, ensure your code is cleanly formatted and passes 
 golangci-lint fmt && golangci-lint run
 ```
 
-Also, run the tests with the data race detector and coverage profile ([matches CI](./.github/workflows/ci.yml#L28)):
+Also, run the tests with the data race detector and coverage profile ([matches CI](./.github/workflows/ci.yml#L46-L49)):
 
 ```shell
 go test -race -coverprofile=coverage.out ./pkg/...

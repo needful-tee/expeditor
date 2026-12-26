@@ -1,0 +1,20 @@
+# Settings for the lints that "Cargo.toml" enables:
+# https://doc.rust-lang.org/clippy/configuration.html
+# https://doc.rust-lang.org/clippy/lint_configuration.html
+
+# The only user of the library is the binary, so lints may suggest changes to public items.
+avoid-breaking-exported-api = false
+
+# Tests may fail by panicking.
+allow-expect-in-tests = true
+allow-indexing-slicing-in-tests = true
+allow-panic-in-tests = true
+allow-unwrap-in-tests = true
+
+[[disallowed-methods]]
+path = "std::thread::sleep"
+reason = "it blocks a thread of the async runtime: use `tokio::time::sleep`"
+
+[[disallowed-methods]]
+path = "std::time::Instant::now"
+reason = "tests can't control it: use `tokio::time::Instant::now`, which follows their paused clock"

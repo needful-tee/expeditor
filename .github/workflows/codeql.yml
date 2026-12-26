@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [go]
+        language: [go, rust]
 
     steps:
       - name: Check out repository
@@ -36,6 +36,7 @@ jobs:
           queries: +security-and-quality
 
       # Autobuild attempts to build any compiled languages (C/C++, C#, or Java).
+      # It builds the Go code, but does nothing for Rust, which CodeQL analyzes without a build.
       # If this step fails, then you should remove it and run the build manually (see below).
       - name: Autobuild
         uses: github/codeql-action/autobuild@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7

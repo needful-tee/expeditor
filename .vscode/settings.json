@@ -1,0 +1,16 @@
+{
+    "files.insertFinalNewline": true,
+    "go.diagnostic.vulncheck": "Imports",
+    "markdown.validate.enabled": true,
+    "rust-analyzer.cargo.features": "all",
+    "rust-analyzer.check.command": "clippy",
+    "rust-analyzer.rustfmt.extraArgs": [
+        "+nightly-2026-12-24"
+    ],
+    "[rust]": {
+        "editor.defaultFormatter": "rust-lang.rust-analyzer",
+        "editor.rulers": [
+            100
+        ]
+    }
+}
