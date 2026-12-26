@@ -99,16 +99,17 @@ The Rust code lives next to the Go code: `Cargo.toml` and `src/` at the root, on
 | `src/logging.rs` | `tracing` subscriber: text on STDOUT, or JSON on STDERR | No per-test logger yet |
 | `src/shutdown.rs` | The deadline of a shutdown | - |
 | `src/temporal.rs`, `src/temporal/` | Temporal client and worker lifecycle, activities | Placeholder activity, no cancellation period for activities yet |
+| `tests/expo.rs` | Black-box tests of the binary: its exit statuses and output streams | Only what needs no Temporal server |
 | - | HTTP server (`pkg/http`) | Not started |
 
-Commands, all of which CI runs in `.github/workflows/ci-rust.yml`, a separate workflow from the Go one:
+Commands, all of which CI runs in the Rust jobs of `.github/workflows/ci.yml`, next to the Go job:
 
 - Build: `cargo build` (the binary is `target/debug/expo`). Compile without building, for fast feedback: `cargo check`.
-- Tests: `cargo test`. None of them needs a Temporal server yet.
-- Format: `cargo +nightly-2026-12-23 fmt`, which **modifies files**. Add `--check` to only report. `rustfmt.toml` uses unstable options (import groups, comment wrapping), so plain `cargo fmt` formats differently: don't use it. Install that toolchain with `rustup toolchain install nightly-2026-12-23 --profile minimal --component rustfmt`.
+- Tests: `cargo nextest run`, with its settings in `.config/nextest.toml`. CI runs `cargo +nightly-2026-12-24 llvm-cov nextest --profile ci --branch`, which also measures coverage and writes a JUnit report: branch coverage is unstable, so CI's tests run on the nightly toolchain of the next command, with its `llvm-tools` component. Install both tools with `cargo install --locked cargo-nextest cargo-llvm-cov`. nextest doesn't run doc tests: when the first one appears, add `cargo test --doc` here and in CI. None of the tests needs a Temporal server yet.
+- Format: `cargo +nightly-2026-12-24 fmt`, which **modifies files**. Add `--check` to only report. `rustfmt.toml` uses unstable options (import groups, comment wrapping), which a stable rustfmt ignores. The pinned toolchain therefore has no rustfmt, so that plain `cargo fmt` fails instead of formatting differently. Install that toolchain with `rustup toolchain install nightly-2026-12-24 --profile minimal --component rustfmt`.
 - Lint: `cargo clippy --all-targets -- -D warnings`. Apply its automatic fixes, which **modifies files**: `cargo clippy --fix --all-targets --allow-dirty --allow-staged`.
 - Documentation: `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --document-private-items`.
-- Dependencies (`deny.toml`) and spelling (`_typos.toml`): `cargo deny check` and `typos`. Install them with `cargo install --locked cargo-deny typos-cli`.
+- Dependencies (`.config/deny.toml`) and spelling (`_typos.toml`): `cargo deny check` and `typos`. Install them with `cargo install --locked cargo-deny typos-cli`.
 
 Rules:
 
@@ -124,12 +125,13 @@ Rules:
 
 Lint and style:
 
-- `rust-toolchain.toml` pins the toolchain, so that a new Rust release can't add lints behind CI's back. Dependabot proposes new versions. In that pull request, raise `rust-version` in `Cargo.toml` to the same minor version, and fix what the new lints report. An older `rust-version` isn't an error, but Clippy then holds back its newer suggestions, and Cargo prefers older releases of dependencies. The nightly version for formatting is updated by hand, in three places: the commands above, the CI workflow, and `.vscode/settings.json`.
+- `rust-toolchain.toml` pins the toolchain, so that a new Rust release can't add lints behind CI's back. Dependabot proposes new versions. In that pull request, raise `rust-version` in `Cargo.toml` to the same minor version, and fix what the new lints report. An older `rust-version` isn't an error, but Clippy then holds back its newer suggestions, and Cargo prefers older releases of dependencies. The nightly version for formatting and coverage is updated by hand, in three places: the commands above, the CI workflow, and `.vscode/settings.json`.
 - The lints are in `Cargo.toml` (`[lints]`), with their settings in `clippy.toml`. Outside tests, they reject `unwrap`, `expect`, `panic!`, and indexing that can panic. Everywhere, they reject `process::exit`, printing (`println!`, `eprintln!`, `dbg!`), and `unsafe`.
 - Suppress a lint with `#[expect(lint, reason = "...")]` on the smallest item that needs it, never with `#[allow]`: an expectation fails when it is no longer needed. To change a lint for the whole crate, edit `Cargo.toml` and say why in a comment.
 - The macros of the Temporal SDK generate code that some lints reject. Keep activities and workflows in modules of their own (`src/temporal/activities.rs`), whose first lines expect those lints.
-- Tests live in a `tests` module at the end of the file that they test. A test of an error calls `unwrap_err`, or matches the variant with `matches!`.
-- `deny.toml` allows only permissive licenses. A dependency with another license needs a decision, not just a new line there.
+- Unit tests live in a `tests` module at the end of the file that they test. A test of an error calls `unwrap_err`, or matches the variant with `matches!`.
+- Black-box tests of the binary live in `tests/expo.rs`: they run `expo` as a child process, in real time, and check how it exits and what it prints. They are how the code that only runs in a process (`main`, the signal handling, `logging::init`) gets tested and counted in the coverage. Run `expo` in a directory without a `config/expo.toml`, and always with a configuration file that names a Temporal address where nothing listens: its default address may be a real server on a developer's machine.
+- `.config/deny.toml` allows only permissive licenses. A dependency with another license needs a decision, not just a new line there.
 - Line length is 100 columns, for code and comments alike. rustfmt wraps both, and groups imports: the standard library, other crates, then this crate.
 
 Temporal Rust SDK (`temporalio-*` crates):
@@ -140,6 +142,7 @@ Temporal Rust SDK (`temporalio-*` crates):
 - The `vendored-protox` feature of `temporalio-client` compiles the Protobuf files in pure Rust. Without it, the build needs `protoc`.
 - `default_versioning_behavior` requires `use_worker_versioning(true)`, otherwise the worker fails to start.
 - The future of `Worker::run` and `Worker::run_until` isn't `Send`: await it in the root task, don't pass it to `tokio::spawn`.
+- Don't use `Worker::run_until` for now: when the worker's run fails (e.g., its namespace doesn't exist, or is deleted while it runs), that function never returns, so the failure isn't reported and the process hangs. `temporal::stop_on_shutdown` drives `Worker::run` instead. This is [temporalio/sdk-rust#1947](https://github.com/temporalio/sdk-rust/issues/1947): before going back to `run_until` with an SDK that fixes it, check both cases against a dev server.
 - `ConnectionOptions::connect_timeout` covers only the TCP and TLS handshakes, not the first call to the server. `temporal::CONNECT_TIMEOUT` bounds the whole attempt.
 
 ## Known Temporary Gaps
