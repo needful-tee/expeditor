@@ -68,8 +68,8 @@ pub enum Error {
 }
 
 impl Config {
-    /// Loads the configuration file at the given path, or the one at [`DEFAULT_PATH`] when there is
-    /// no path.
+    /// Loads the configuration file at the given path, or the one at [`DEFAULT_PATH`]
+    /// when there is no path.
     ///
     /// The default file is optional: without it, every key has its default value.
     ///
@@ -78,9 +78,14 @@ impl Config {
     /// Fails when a file at an explicit path can't be read (even if that path is the default one),
     /// and when the file isn't valid TOML or has unknown keys.
     pub fn load(path: Option<&Path>) -> Result<Self, Error> {
+        Self::load_with_default(path, Path::new(DEFAULT_PATH))
+    }
+
+    /// Does the work of [`Config::load`], with a default path that tests can choose.
+    fn load_with_default(path: Option<&Path>, default: &Path) -> Result<Self, Error> {
         match path {
             Some(path) => Self::read(path),
-            None => match Self::read(Path::new(DEFAULT_PATH)) {
+            None => match Self::read(default) {
                 Err(Error::Read { source, .. }) if source.kind() == io::ErrorKind::NotFound => {
                     Ok(Self::default())
                 }
@@ -100,7 +105,22 @@ impl Config {
 
 #[cfg(test)]
 mod tests {
+    use std::{env, process};
+
     use super::*;
+
+    const MISSING_FILE: &str = "no/such/file.toml";
+
+    /// Returns a path in the system's temporary directory that no other test uses, whether the
+    /// tests run in one process or in a process each.
+    fn temp_path(name: &str) -> PathBuf {
+        env::temp_dir().join(format!("expo-test-{}-{name}", process::id()))
+    }
+
+    /// Returns the path of a file that exists, and isn't a valid configuration file.
+    fn invalid_file() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml")
+    }
 
     #[test]
     fn empty_file_has_default_values() {
@@ -156,14 +176,61 @@ mod tests {
 
     #[test]
     fn unknown_keys_are_rejected() {
-        for text in ["unknown = 1", "[temporal]\nunknown = 1", "[unknown]"] {
+        for text in [
+            "unknown = 1",
+            "[webhook]\nunknown = 1",
+            "[temporal]\nunknown = 1",
+            "[unknown]",
+        ] {
             toml::from_str::<Config>(text).unwrap_err();
         }
     }
 
     #[test]
     fn explicit_path_must_exist() {
-        let result = Config::load(Some(Path::new("no/such/file.toml")));
+        let result = Config::load(Some(Path::new(MISSING_FILE)));
+
+        assert!(matches!(result, Err(Error::Read { .. })));
+    }
+
+    #[test]
+    fn explicit_path_wins_over_the_default_one() {
+        let result = Config::load_with_default(Some(Path::new(MISSING_FILE)), &invalid_file());
+
+        assert!(matches!(result, Err(Error::Read { .. })));
+    }
+
+    #[test]
+    fn default_file_is_optional() {
+        let config = Config::load_with_default(None, Path::new(MISSING_FILE)).unwrap();
+
+        assert_eq!(config, Config::default());
+    }
+
+    #[test]
+    fn default_file_is_read_when_it_exists() {
+        let path = temp_path("default_file_is_read_when_it_exists.toml");
+        fs::write(&path, "[temporal]\nnamespace = \"reviews\"").unwrap();
+
+        let result = Config::load_with_default(None, &path);
+        fs::remove_file(&path).unwrap();
+
+        assert_eq!(result.unwrap().temporal.namespace, "reviews");
+    }
+
+    #[test]
+    fn invalid_default_file_is_a_parse_error() {
+        let result = Config::load_with_default(None, &invalid_file());
+
+        assert!(matches!(result, Err(Error::Parse { .. })));
+    }
+
+    #[test]
+    fn default_file_that_cannot_be_read_is_an_error() {
+        // Only a missing default file is fine: a directory is there, but it isn't a file.
+        let directory = Path::new(env!("CARGO_MANIFEST_DIR"));
+
+        let result = Config::load_with_default(None, directory);
 
         assert!(matches!(result, Err(Error::Read { .. })));
     }
@@ -177,12 +244,8 @@ mod tests {
 
     #[test]
     fn invalid_file_is_a_parse_error() {
-        // Any file that isn't a valid configuration will do: the crate's manifest always exists.
-        let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+        let result = Config::load(Some(&invalid_file()));
 
-        assert!(matches!(
-            Config::load(Some(&manifest)),
-            Err(Error::Parse { .. })
-        ));
+        assert!(matches!(result, Err(Error::Parse { .. })));
     }
 }

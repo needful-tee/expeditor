@@ -46,22 +46,27 @@ mod tests {
 
     const GRACE_PERIOD: Duration = Duration::from_secs(10);
     const LONG_TIME: Duration = Duration::from_secs(3600);
+    const TIES: u32 = 32;
 
-    // These tests run on a paused clock, which jumps to the next timer whenever all the tasks are
-    // waiting: they take no real time, and the durations that they measure are exact.
+    // These tests run on a paused clock, which jumps to the next timer whenever all the tasks
+    // are waiting: they take no real time, and the durations that they measure are exact.
 
     #[tokio::test(start_paused = true)]
     async fn component_that_ends_in_time_returns_its_output() {
-        let shutdown = CancellationToken::new();
-        shutdown.cancel();
-        let component = async {
-            sleep(GRACE_PERIOD).await;
-            "done"
-        };
+        // The component ends at the very moment of the deadline. If the two were equals,
+        // the deadline would win about half of these ties: enough attempts make that certain.
+        for attempt in 1..=TIES {
+            let shutdown = CancellationToken::new();
+            shutdown.cancel();
+            let component = async {
+                sleep(GRACE_PERIOD).await;
+                "done"
+            };
 
-        let result = within_deadline(component, &shutdown, GRACE_PERIOD).await;
+            let result = within_deadline(component, &shutdown, GRACE_PERIOD).await;
 
-        assert_eq!(result, Ok("done"));
+            assert_eq!(result, Ok("done"), "attempt {attempt}");
+        }
     }
 
     #[tokio::test(start_paused = true)]

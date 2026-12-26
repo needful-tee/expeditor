@@ -26,12 +26,6 @@ const DEBUG_TARGETS: [&str; 3] = ["expeditor", "expo", "temporalio"];
 ///
 /// Fails if this process already has a subscriber, i.e. when this function is called twice.
 pub fn init(debug: bool, json: bool) -> Result<(), TryInitError> {
-    let level = if debug { Level::DEBUG } else { Level::INFO };
-    let filter = DEBUG_TARGETS.into_iter().fold(
-        Targets::new().with_default(Level::INFO),
-        |filter, target| filter.with_target(target, level),
-    );
-
     let output = if json {
         fmt::layer()
             .json()
@@ -45,7 +39,67 @@ pub fn init(debug: bool, json: bool) -> Result<(), TryInitError> {
     };
 
     tracing_subscriber::registry()
-        .with(filter)
+        .with(filter(debug))
         .with(output)
         .try_init()
+}
+
+/// Returns the level of the records that get through, for each crate that they come from:
+/// the info level, except for the crates in [`DEBUG_TARGETS`] when `debug` is set.
+fn filter(debug: bool) -> Targets {
+    let level = if debug { Level::DEBUG } else { Level::INFO };
+    DEBUG_TARGETS.into_iter().fold(
+        Targets::new().with_default(Level::INFO),
+        |filter, target| filter.with_target(target, level),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const OURS_AND_TEMPORAL: [&str; 6] = [
+        "expeditor",
+        "expeditor::temporal",
+        "expo",
+        "expo::cli",
+        "temporalio_sdk_core::worker",
+        "temporalio_client",
+    ];
+    const OTHERS: [&str; 4] = [
+        "h2::codec::framed_read",
+        "hyper_util",
+        "tonic::transport",
+        "tokio",
+    ];
+
+    #[test]
+    fn info_level_by_default() {
+        let filter = filter(false);
+
+        for target in OURS_AND_TEMPORAL.into_iter().chain(OTHERS) {
+            assert!(filter.would_enable(target, &Level::INFO), "{target}");
+            assert!(!filter.would_enable(target, &Level::DEBUG), "{target}");
+        }
+    }
+
+    #[test]
+    fn debug_flag_applies_to_expeditor_and_the_temporal_sdk() {
+        let filter = filter(true);
+
+        for target in OURS_AND_TEMPORAL {
+            assert!(filter.would_enable(target, &Level::DEBUG), "{target}");
+            assert!(!filter.would_enable(target, &Level::TRACE), "{target}");
+        }
+    }
+
+    #[test]
+    fn debug_flag_leaves_other_crates_at_the_info_level() {
+        let filter = filter(true);
+
+        for target in OTHERS {
+            assert!(filter.would_enable(target, &Level::INFO), "{target}");
+            assert!(!filter.would_enable(target, &Level::DEBUG), "{target}");
+        }
+    }
 }

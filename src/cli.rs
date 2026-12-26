@@ -28,7 +28,7 @@ pub(crate) struct Cli {
 
 #[cfg(test)]
 mod tests {
-    use clap::CommandFactory as _;
+    use clap::{CommandFactory as _, error::ErrorKind};
 
     use super::*;
 
@@ -62,6 +62,16 @@ mod tests {
         assert!(cli.debug);
         assert!(cli.json);
         assert_eq!(cli.config, Some(PathBuf::from("a.toml")));
+    }
+
+    #[test]
+    fn version_flags_report_the_version() {
+        for flag in ["--version", "-V"] {
+            let output = Cli::try_parse_from(["expo", flag]).unwrap_err();
+
+            assert_eq!(output.kind(), ErrorKind::DisplayVersion, "{flag}");
+            assert!(output.to_string().contains(crate::VERSION), "{flag}");
+        }
     }
 
     #[test]

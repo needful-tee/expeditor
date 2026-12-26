@@ -78,12 +78,13 @@ pub async fn run_worker(
     let runtime = Runtime::from_current_tokio(RuntimeOptions::default())?;
     let options = ConnectionOptions::new(server_url(&config.address)?).build();
     let connection = tokio::select! {
-        // The outer error is the timeout, and the inner one is the connection attempt's own.
-        result = timeout(CONNECT_TIMEOUT, Connection::connect(options)) => result??,
+        biased; // A shutdown request wins over a connection attempt that ends at the same time.
         () = shutdown.cancelled() => {
             info!("shutdown requested before connecting to Temporal");
             return Ok(());
         }
+        // The outer error is the timeout, and the inner one is the connection attempt's own.
+        result = timeout(CONNECT_TIMEOUT, Connection::connect(options)) => result??,
     };
     let client = Client::new(connection, ClientOptions::new(&config.namespace).build())?;
 
@@ -91,18 +92,44 @@ pub async fn run_worker(
         .register_activities(activities::Placeholder)
         .deployment_options(deployment_options(config.no_version, build_id))
         .build();
-    let worker = Worker::new(&runtime, client, options)?;
+    let mut worker = Worker::new(&runtime, client, options)?;
     info!(
         namespace = config.namespace,
         task_queue = config.task_queue,
         build_id,
         versioned = !config.no_version,
-        "Temporal worker started"
+        "starting Temporal worker"
     );
 
-    worker.run_until(shutdown.cancelled()).await?;
+    // Not `Worker::run_until`: when the worker's run fails, that function still waits for the
+    // worker's activity poller to shut down, which never happens once the run has ended. So the
+    // failure is never reported, and the process hangs (seen in version 1.4.0 of the SDK, with
+    // a namespace that doesn't exist, and with one that is deleted while the worker runs). All
+    // that it adds to `Worker::run`, which also waits for a graceful shutdown to complete, is
+    // bookkeeping for a client that outlives its worker.
+    // See https://github.com/temporalio/sdk-rust/issues/1947.
+    let stop = worker.shutdown_handle();
+    stop_on_shutdown(worker.run(), stop, &shutdown).await?;
     info!("Temporal worker stopped");
     Ok(())
+}
+
+/// Waits for the run of a worker to end, and tells that worker to stop when a shutdown is
+/// requested. It doesn't give up on a worker that takes long to stop: that is the job of
+/// [`within_deadline`](crate::shutdown::within_deadline).
+async fn stop_on_shutdown<F: Future>(
+    run: F,
+    stop: impl FnOnce(),
+    shutdown: &CancellationToken,
+) -> F::Output {
+    tokio::pin!(run);
+    tokio::select! {
+        output = &mut run => output,
+        () = shutdown.cancelled() => {
+            stop();
+            run.await
+        }
+    }
 }
 
 /// The Temporal SDK wants a URL, but the configuration has a `host:port` address.
@@ -131,7 +158,92 @@ fn deployment_options(no_version: bool, build_id: &str) -> WorkerDeploymentOptio
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+
+    use tokio::time::{Instant, sleep};
+
     use super::*;
+
+    const LONG_TIME: Duration = Duration::from_secs(3600);
+    const STOP_TIME: Duration = Duration::from_secs(3);
+
+    // The tests of `stop_on_shutdown` run on a paused clock: see the tests of `within_deadline`.
+    // Their timeouts turn a worker that is never stopped into a failure, instead of a test that
+    // hangs.
+
+    #[tokio::test(start_paused = true)]
+    async fn worker_that_fails_by_itself_ends_without_a_shutdown_request() {
+        let shutdown = CancellationToken::new();
+        let stopped = Cell::new(false);
+        let run = async {
+            sleep(LONG_TIME).await;
+            Err::<(), _>("fatal")
+        };
+        let start = Instant::now();
+
+        let failed = stop_on_shutdown(run, || stopped.set(true), &shutdown);
+        let result = timeout(2 * LONG_TIME, failed).await.unwrap();
+
+        assert_eq!(result, Err("fatal"));
+        assert_eq!(start.elapsed(), LONG_TIME);
+        assert!(!stopped.get());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn shutdown_request_stops_the_worker_and_waits_for_it() {
+        let shutdown = CancellationToken::new();
+        let requester = tokio::spawn({
+            let shutdown = shutdown.clone();
+            async move {
+                sleep(LONG_TIME).await;
+                shutdown.cancel();
+            }
+        });
+        // A worker that runs until it is told to stop, and then takes some time to do so.
+        let stopping = CancellationToken::new();
+        let run = async {
+            stopping.cancelled().await;
+            sleep(STOP_TIME).await;
+            "stopped"
+        };
+        let start = Instant::now();
+
+        let stopped = stop_on_shutdown(run, || stopping.cancel(), &shutdown);
+        let result = timeout(2 * LONG_TIME, stopped).await.unwrap();
+
+        assert_eq!(result, "stopped");
+        assert_eq!(start.elapsed(), LONG_TIME + STOP_TIME);
+        requester.await.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn worker_that_fails_while_it_stops_reports_the_failure() {
+        let shutdown = CancellationToken::new();
+        shutdown.cancel();
+        let stopping = CancellationToken::new();
+        let run = async {
+            stopping.cancelled().await;
+            Err::<(), _>("fatal")
+        };
+
+        let stopped = stop_on_shutdown(run, || stopping.cancel(), &shutdown);
+        let result = timeout(LONG_TIME, stopped).await.unwrap();
+
+        assert_eq!(result, Err("fatal"));
+    }
+
+    #[tokio::test]
+    async fn shutdown_request_before_connecting_is_not_an_error() {
+        let shutdown = CancellationToken::new();
+        shutdown.cancel();
+        // Nothing listens on this port: a connection attempt would fail.
+        let config = config::Temporal {
+            address: "127.0.0.1:1".to_owned(),
+            ..config::Temporal::default()
+        };
+
+        run_worker(&config, "test", shutdown).await.unwrap();
+    }
 
     #[test]
     fn server_url_accepts_host_and_port() {
