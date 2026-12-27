@@ -7,9 +7,9 @@ all-features = true
 [advisories]
 # A vulnerability anywhere in the tree is an error. An unmaintained crate is an error only as
 # a direct dependency: deeper in the tree, replacing it is up to the crate that depends on it.
+# For safety, an advisory in the "ignore" list is an error again once a patched version exists.
 unmaintained = "workspace"
 yanked = "deny"
-# An advisory in the "ignore" list is an error again once a patched version exists.
 patched = "deny"
 
 [bans]
