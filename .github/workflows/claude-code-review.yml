@@ -125,9 +125,11 @@ jobs:
           path: .claude-temporal-plugin
           persist-credentials: false
 
-      # For throwaway programs and copies of the code, which "REVIEW.md" asks for, outside the checkout.
-      - name: Create scratch directory
-        run: mkdir -p "$RUNNER_TEMP/scratch"
+      # "scratch" is for throwaway programs and copies of the code, which "REVIEW.md" asks for, outside
+      # the checkout. "github-ci-logs" is where the action's "download_job_log" tool saves the logs of
+      # CI jobs: the action creates it only on the first download, too late for "--add-dir" below.
+      - name: Create scratch and log directories
+        run: mkdir -p "$RUNNER_TEMP/scratch" "$RUNNER_TEMP/github-ci-logs"
 
       # https://github.com/anthropics/claude-code-action/blob/main/docs/usage.md
       # https://github.com/anthropics/claude-code-action/blob/main/docs/solutions.md
@@ -137,6 +139,8 @@ jobs:
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # For "gh run ...": adds this permission to the token that "gh" uses. The action's own CI tools
+          # ("mcp__github_ci__...") use the workflow's token instead, with the permissions of this job.
           additional_permissions: |
             actions: read
 
@@ -177,13 +181,19 @@ jobs:
               Don't leave files in the checkout.
 
           # https://code.claude.com/docs/en/cli-reference
+          # https://code.claude.com/docs/en/tools-reference
           # The action runs Claude in auto mode, so --allowedTools pre-approves these tools but isn't a
           # strict allow-list: other tool calls go through auto mode's safety check, which may let them run.
-          #   * "--add-dir ..." lets Claude read the standard library and the dependency sources
-          #     of Go and Rust, and work in the scratch directory, without a safety check.
-          #   * "Skill" lets it use the skills of the plugins above.
+          #   * "--add-dir ..." lets Claude read the standard library and the dependency sources of Go and Rust,
+          #     read the job logs that it downloads, and work in the scratch directory, without a safety check.
           #   * "--disallowedTools ..." tag mode allows git wrappers that commit and push to the PR branch,
           #     but reviews never change it (deny rules here cover those wrappers too).
+          #   * "mcp__github_ci__..." tag mode allows these tools by itself. Without tag mode (see "track_progress"
+          #     above), the action starts the server that provides them only when they are listed here.
+          #   * "Skill" lets it use the skills of the plugins above.
+          #   * "Bash(gh pr review ...)" only for this PR, like "gh api". Reading other PRs is fine.
+          #   * "Bash(gh run ...)" only the subcommands that read. They need the "additional_permissions" above.
+          #   * "Bash(git ls-remote ...)" lets it compare the pinned commit of an action with the tag in its comment.
           claude_args: |
             --model opus
             --effort high
@@ -192,6 +202,7 @@ jobs:
               "${{ steps.go-env.outputs.gomodcache }}"
               "${{ steps.rust-env.outputs.stdlib }}"
               "${{ steps.rust-env.outputs.registry }}"
+              "${{ runner.temp }}/github-ci-logs"
               "${{ runner.temp }}/scratch"
             --disallowedTools
               "Bash(git add:*)"
@@ -204,10 +215,13 @@ jobs:
               "mcp__github_ci__get_workflow_run_details"
               "mcp__github_ci__download_job_log"
               "Skill"
-              "Bash(gh pr diff:*)"
-              "Bash(gh pr review:*)"
-              "Bash(gh pr view:*)"
               "Bash(gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/comments:*)"
+              "Bash(gh pr review ${{ github.event.pull_request.number }}:*)"
+              "Bash(gh pr diff:*)"
+              "Bash(gh pr view:*)"
+              "Bash(gh run list:*)"
+              "Bash(gh run view:*)"
+              "Bash(gh run watch:*)"
               "Bash(cargo:*)"
               "Bash(go:*)"
               "Bash(temporal:*)"
@@ -216,10 +230,20 @@ jobs:
               "Bash(git grep:*)"
               "Bash(git log:*)"
               "Bash(git ls-files:*)"
+              "Bash(git ls-remote:*)"
               "Bash(git merge-base:*)"
               "Bash(git rev-parse:*)"
               "Bash(git show:*)"
               "Bash(git status:*)"
+              "WebFetch(domain:docs.github.com)"
+              "WebFetch(domain:docs.slack.dev)"
+              "WebFetch(domain:docs.temporal.io)"
+              "WebFetch(domain:go.dev)"
+              "WebFetch(domain:pkg.go.dev)"
+              "WebFetch(domain:docs.rs)"
+              "WebFetch(domain:doc.rust-lang.org)"
+              "WebFetch(domain:rust-lang.github.io)"
+              "WebSearch"
 
   # Saves the build cache that the first review of a PR restores. A PR can read the caches of its
   # base branch, but not those of other PRs, and reviews never run on "main": without this job,
