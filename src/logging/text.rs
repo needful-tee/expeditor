@@ -32,8 +32,8 @@ const ESCAPE: char = '\x1b';
 const VISIBLE_ESCAPE: &str = "\u{241b}";
 /// Stands for the name of a span, before the name of each field that [`TextFields`] formats.
 /// It formats the fields of a span when the span is created, without knowing which span that is,
-/// so `format_event` replaces this character with the name. It can't be anywhere else in that
-/// text: [`Visitor`] escapes it in values, and the escape sequences of the colors don't have it.
+/// so `format_event` replaces this character with the name. It can't be anywhere else in that text:
+/// [`Visitor`] escapes it in values, and the escape sequences of the colors don't have it.
 const SPAN_NAME: char = '\x1f';
 
 // Escape sequences for the colors of a record.
@@ -201,9 +201,9 @@ impl<'writer> Visitor<'writer> {
     }
 
     /// Writes the field that lists the causes of an error, from the direct one to the root one,
-    /// each with its whole message. The brackets set the list apart, so it has no quotes around
-    /// it. A cause has quotes only when it wouldn't end where it seems to without them: when it
-    /// isn't printable, when it has a `]`, and when it starts with a quote itself.
+    /// each with its whole message. The brackets set the list apart, so it has no quotes around it.
+    /// A cause has quotes only when it wouldn't end where it seems to without them: when it isn't
+    /// printable, when it has a `]`, and when it starts with a quote itself.
     ///
     /// A cause is left out when the message of the error, or of an earlier cause in the list,
     /// contains its message as it is: wrappers often repeat their cause (e.g., the errors of the
