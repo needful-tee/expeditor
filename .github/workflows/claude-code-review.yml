@@ -5,18 +5,24 @@ on:
     # To review again without pushing, (re)add the "claude-review" label.
     # "edited" reviews the PR again only when its base branch changes.
     types: [opened, synchronize, ready_for_review, reopened, labeled, edited]
+  # Not for reviews: for the "warm-cache" job, which builds the cache that they start from.
+  push:
+    branches: [main]
 
 # A push, a "claude-review" label, or a new base branch cancels the PR's review in progress
 # (it's reviewing an outdated diff), and so does an edit that adds the skip marker. Other labels
 # and edits get groups of their own, so their runs (whose job is skipped) don't cancel it.
+#
+# Runs on "main" share one group, and wait for each other instead of canceling: a canceled
+# run may save an incomplete cache, which later runs wouldn't replace (it has their key).
 concurrency:
   group: >-
-    claude-review-${{ github.event.pull_request.number }}${{
+    claude-review-${{ github.event.pull_request.number || github.ref_name }}${{
     ((github.event.action == 'labeled' && github.event.label.name != 'claude-review') ||
     (github.event.action == 'edited' && github.event.changes.base == null &&
     !contains(github.event.pull_request.body, '[no-claude-review]')))
     && format('-{0}', github.run_id) || '' }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -35,6 +41,7 @@ jobs:
 
     # Skip-marker: "[no-claude-review]" anywhere in the PR description (case-insensitive).
     if: |
+      github.event_name == 'pull_request' &&
       !github.event.pull_request.draft &&
       !contains(github.event.pull_request.body, '[no-claude-review]') &&
       github.event.pull_request.head.repo.full_name == github.repository &&
@@ -61,12 +68,18 @@ jobs:
           echo "goroot=$(go env GOROOT)" >> "$GITHUB_OUTPUT"
           echo "gomodcache=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
 
-      - name: Set up Rust toolchain
+      # The "warm-cache" job below runs the steps and the script that have an anchor here ("&name"),
+      # through their aliases ("*name"): what they do has to be the same in both jobs, see its comment.
+      - &set-up-rust-toolchain
+        name: Set up Rust toolchain
         uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
           # Compiler messages are for Claude to report, not for annotations next to those of CI.
           matcher: false
-      - name: Install nextest
+          # Replaces the ID of the job in the key of the build cache, so that both jobs share it.
+          cache-shared-key: claude-review
+      - &install-nextest
+        name: Install nextest
         uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
           tool: nextest
@@ -78,16 +91,19 @@ jobs:
           echo "stdlib=$(rustc --print sysroot)/lib/rustlib/src/rust/library" >> "$GITHUB_OUTPUT"
 
       # A first build compiles all the dependencies, which takes longer than the time limit of a command
-      # that Claude runs. This step builds them ahead of time, but only when the PR changes Rust code or
-      # its build files. It ignores build failures: Claude will rerun them later, and report any issues.
-      - name: Warm up Rust build
+      # that Claude runs. These steps build them ahead of time, but only when the PR changes Rust code or
+      # its build files. They ignore build failures: Claude will rerun them later, and report any issues.
+      - name: Detect Rust changes
+        id: rust-changes
         env:
           BASE_REF: ${{ github.base_ref }}
         run: |
-          if git diff --quiet "origin/$BASE_REF...HEAD" -- Cargo.lock '*.rs' '*.toml'; then
-            echo "No Rust changes."
-            exit 0
+          if ! git diff --quiet "origin/$BASE_REF...HEAD" -- Cargo.lock Cargo.toml clippy.toml rust-toolchain.toml '*.rs'; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
           fi
+      - name: Warm up Rust build
+        if: steps.rust-changes.outputs.found == 'true'
+        run: &warm-up-rust-build |
           cargo clippy --workspace --all-targets --all-features --locked || true
           cargo nextest run --no-run --all-features --locked || true
 
@@ -196,3 +212,28 @@ jobs:
               "Bash(git rev-parse:*)"
               "Bash(git show:*)"
               "Bash(git status:*)"
+
+  # Saves the build cache that the first review of a PR restores. A PR can read the caches of its
+  # base branch, but not those of other PRs, and reviews never run on "main": without this job,
+  # that review would start by compiling all the dependencies, which takes about 3 minutes.
+  #
+  # Both jobs must compute the same cache key. Besides the shared key above, it depends on
+  # the runner's OS, on the installed Rust toolchains, on the files "Cargo.toml", "Cargo.lock",
+  # and "rust-toolchain.toml", and on the environment variables whose names start with
+  # "CARGO", "RUST", "CC", "CFLAGS", "CXX", or "CMAKE". So don't give one of the jobs a
+  # runner, a toolchain, or a variable with such a name that the other job doesn't have.
+  warm-cache:
+    name: Warm up Rust build cache
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    if: github.event_name == 'push'
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - *set-up-rust-toolchain
+      - *install-nextest
+      - name: Warm up Rust build
+        run: *warm-up-rust-build
