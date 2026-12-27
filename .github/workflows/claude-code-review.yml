@@ -14,7 +14,7 @@ on:
 # and edits get groups of their own, so their runs (whose job is skipped) don't cancel it.
 #
 # Runs on "main" share one group, and wait for each other instead of canceling: a canceled
-# run may save an incomplete cache, which later runs wouldn't replace (it has their key).
+# run saves no cache, so merges that follow each other closely could leave none to restore.
 concurrency:
   group: >-
     claude-review-${{ github.event.pull_request.number || github.ref_name }}${{
@@ -78,6 +78,9 @@ jobs:
           matcher: false
           # Replaces the ID of the job in the key of the build cache, so that both jobs share it.
           cache-shared-key: claude-review
+          # A job that fails or is canceled may have built only some of the dependencies. If it
+          # saved them, later runs would find that cache under their key, and never replace it.
+          cache-on-failure: false
       - &install-nextest
         name: Install nextest
         uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
@@ -92,7 +95,7 @@ jobs:
 
       # A first build compiles all the dependencies, which takes longer than the time limit of a command
       # that Claude runs. These steps build them ahead of time, but only when the PR changes Rust code or
-      # its build files. They ignore build failures: Claude will rerun them later, and report any issues.
+      # its build files. A failed build doesn't stop the review: Claude will rerun it, and report any issues.
       - name: Detect Rust changes
         id: rust-changes
         env:
@@ -103,9 +106,14 @@ jobs:
           fi
       - name: Warm up Rust build
         if: steps.rust-changes.outputs.found == 'true'
+        continue-on-error: true
+        # The script runs the second build even when the first one fails, and then fails itself.
+        # Here the job goes on, but the "warm-cache" job fails, so that it saves no partial cache.
         run: &warm-up-rust-build |
-          cargo clippy --workspace --all-targets --all-features --locked || true
-          cargo nextest run --no-run --all-features --locked || true
+          status=0
+          cargo clippy --workspace --all-targets --all-features --locked || status=$?
+          cargo nextest run --no-run --all-features --locked || status=$?
+          exit "$status"
 
       - name: Set up Temporal CLI
         uses: temporalio/setup-temporal@84b349ed84dcd8e39888d0de0bfa01b3b897dc1d # main
