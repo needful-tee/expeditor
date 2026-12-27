@@ -32,8 +32,8 @@ const ESCAPE: char = '\x1b';
 const VISIBLE_ESCAPE: &str = "\u{241b}";
 /// Stands for the name of a span, before the name of each field that [`TextFields`] formats.
 /// It formats the fields of a span when the span is created, without knowing which span that is,
-/// so `format_event` replaces this character with the name. A control character can't be anywhere
-/// else in that text, because [`Visitor`] escapes them all.
+/// so `format_event` replaces this character with the name. It can't be anywhere else in that
+/// text: [`Visitor`] escapes it in values, and the escape sequences of the colors don't have it.
 const SPAN_NAME: char = '\x1f';
 
 // Escape sequences for the colors of a record.
@@ -201,7 +201,9 @@ impl<'writer> Visitor<'writer> {
     }
 
     /// Writes the field that lists the causes of an error, from the direct one to the root one,
-    /// each with its whole message. The brackets set the list apart, so it has no quotes.
+    /// each with its whole message. The brackets set the list apart, so it has no quotes around
+    /// it. A cause has quotes only when it wouldn't end where it seems to without them: when it
+    /// isn't printable, when it has a `]`, and when it starts with a quote itself.
     ///
     /// A cause is left out when the message of the error, or of an earlier cause in the list,
     /// contains its message as it is: wrappers often repeat their cause (e.g., the errors of the
@@ -218,7 +220,8 @@ impl<'writer> Visitor<'writer> {
                     list.push_str(", ");
                 }
                 let text = visible(&message);
-                if text.chars().all(is_printable) {
+                let ends_as_it_seems = !text.contains(']') && !text.starts_with('"');
+                if ends_as_it_seems && text.chars().all(is_printable) {
                     list.push_str(&text);
                 } else {
                     write!(list, "{text:?}")?;
@@ -381,8 +384,6 @@ mod tests {
 
     use super::*;
 
-    /// The control character that starts the escape sequences of terminals.
-    const ESCAPE: char = '\x1b';
     /// An escape sequence that clears the screen of a terminal.
     const CLEAR_SCREEN: &str = "\x1b[2J";
 
@@ -764,6 +765,28 @@ mod tests {
             });
 
             assert_eq!(fields, want, "{messages:?}");
+        }
+    }
+
+    #[test]
+    fn cause_that_would_not_end_where_it_seems_to_is_quoted() {
+        let cases = [
+            // It could end the list, and add what looks like fields of the record.
+            (
+                "a] admin=true",
+                r#"error=top error.sources=["a] admin=true"]"#,
+            ),
+            // Without quotes of its own, it would look like a quoted cause.
+            (r#""a", b"#, r#"error=top error.sources=["\"a\", b"]"#),
+        ];
+
+        for (cause, want) in cases {
+            let fields = fields_after_message(|| {
+                let err: &dyn Error = &failure(&["top", cause]);
+                info!(error = err, "m");
+            });
+
+            assert_eq!(fields, want);
         }
     }
 
