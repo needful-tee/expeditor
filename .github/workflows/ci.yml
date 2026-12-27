@@ -13,7 +13,6 @@ env:
   CARGO_TERM_COLOR: always
   # The nightly toolchain for the unstable options in "rustfmt.toml", and for branch
   # coverage. Keep this version in sync with ".vscode/settings.json" and "AGENTS.md".
-  # Don't rename the variable: "claude-code-review.yml" reads it from this file.
   RUST_NIGHTLY_TOOLCHAIN: nightly-2026-12-24
 
 jobs:
@@ -84,8 +83,10 @@ jobs:
       - name: Check dependencies
         run: cargo deny --locked check
       - name: Lint (Clippy)
+        if: ${{ !cancelled() }}
         run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       - name: Document # Shares most of the compiled dependencies with Clippy, whichever runs first.
+        if: ${{ !cancelled() }}
         run: cargo doc --no-deps --document-private-items --locked
         env:
           RUSTDOCFLAGS: -D warnings
@@ -106,9 +107,9 @@ jobs:
         with:
           tool: nextest,cargo-llvm-cov
 
-      # The "--branch" option is unstable, so the tests run on the nightly
-      # toolchain instead of the one which is pinned in "rust-toolchain.toml".
-      # The report is in the LCOV file, because "--codecov" exports no branch data.
+      # The "--branch" option is unstable, so the tests run on the
+      # nightly toolchain instead of the one pinned in "rust-toolchain.toml".
+      # The report is in the LCOV format because "--codecov" doesn't export branch data.
       - name: Test
         run: >
           cargo "+$RUST_NIGHTLY_TOOLCHAIN" llvm-cov nextest

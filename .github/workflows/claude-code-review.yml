@@ -52,11 +52,6 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - name: Install golangci-lint
-        uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
-        with:
-          version: latest
-          install-only: true
       - name: Install gopls
         run: go install golang.org/x/tools/gopls@ec8b6616d10668273a33b0ebd2a529832a179b65 # v0.25.0 (not updated by Dependabot)
       - name: Prepare Go sources
@@ -71,13 +66,6 @@ jobs:
         with:
           # Compiler messages are for Claude to report, not for annotations next to those of CI.
           matcher: false
-      # "cargo fmt --check" needs the nightly rustfmt that "ci.yml" pins: read its version from there.
-      - name: Install nightly rustfmt
-        id: rust-nightly
-        run: |
-          toolchain="$(sed -n 's/^ *RUST_NIGHTLY_TOOLCHAIN: *//p' .github/workflows/ci.yml)"
-          rustup toolchain install "$toolchain" --profile minimal --component rustfmt
-          echo "toolchain=$toolchain" >> "$GITHUB_OUTPUT"
       - name: Install nextest
         uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
@@ -160,8 +148,7 @@ jobs:
               `go env GOROOT GOMODCACHE`, and `~/.cargo/registry/src`.
             - The skills of the Temporal plugin (e.g., `temporal-developer`), and the `temporal` CLI
               with its dev server.
-            - `golangci-lint`, `cargo nextest`, and the nightly rustfmt:
-              `cargo +${{ steps.rust-nightly.outputs.toolchain }} fmt --check`.
+            - `cargo nextest`. Not `golangci-lint` or the nightly rustfmt: CI runs them, see `CLAUDE.md`.
             - A scratch directory for throwaway programs and copies of the code: `${{ runner.temp }}/scratch`.
               Don't leave files in the checkout.
 
@@ -199,7 +186,6 @@ jobs:
               "Bash(gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/comments:*)"
               "Bash(cargo:*)"
               "Bash(go:*)"
-              "Bash(golangci-lint:*)"
               "Bash(temporal:*)"
               "Bash(git blame:*)"
               "Bash(git diff:*)"
