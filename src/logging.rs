@@ -1,4 +1,4 @@
-//! Logging setup, on top of the [`tracing`] ecosystem.
+//! Logging setup and customization on top of the [`tracing`] ecosystem.
 
 use std::io;
 
@@ -11,16 +11,21 @@ use tracing_subscriber::{
     util::{SubscriberInitExt as _, TryInitError},
 };
 
-/// Crates whose debug-level records `--debug` shows: Expeditor itself (the library and the binary),
+use self::text::{TextFields, TextFormat};
+
+mod text;
+
+/// The crates that the `--debug` flag applies to: Expeditor itself (the library and the binary),
 /// and the Temporal SDK. All the other dependencies stay at the info level, because their debug
 /// records are a flood of protocol details (e.g. every HTTP/2 frame).
 const DEBUG_TARGETS: [&str; 3] = ["expeditor", "expo", "temporalio"];
 
-/// Installs the process-wide [`tracing`] subscriber, which all the log records of
-/// this process go through, including those of the Temporal SDK and other dependencies.
+/// Installs the process-wide [`tracing`] subscriber, which all the log records of this process go
+/// through, including those of the Temporal SDK and other dependencies.
 ///
-/// By default, records are human-readable text on STDOUT, with ANSI colors unless the `NO_COLOR`
-/// environment variable is set. With `json`, they are one JSON object per line on STDERR.
+/// By default, records are human-readable text on STDOUT, in the format of the `text` module, with
+/// ANSI colors unless the `NO_COLOR` environment variable is set. With `json`, they are one JSON
+/// object per line on STDERR.
 ///
 /// # Errors
 ///
@@ -35,7 +40,11 @@ pub fn init(debug: bool, json: bool) -> Result<(), TryInitError> {
             .with_writer(io::stderr)
             .boxed()
     } else {
-        fmt::layer().with_writer(io::stdout).boxed()
+        fmt::layer()
+            .event_format(TextFormat::new())
+            .fmt_fields(TextFields)
+            .with_writer(io::stdout)
+            .boxed()
     };
 
     tracing_subscriber::registry()
@@ -44,8 +53,8 @@ pub fn init(debug: bool, json: bool) -> Result<(), TryInitError> {
         .try_init()
 }
 
-/// Returns the level of the records that get through, for each crate that they come from:
-/// the info level, except for the crates in [`DEBUG_TARGETS`] when `debug` is set.
+/// Returns the level of the records that get through, for each crate that they come from: the info
+/// level, except for the crates in [`DEBUG_TARGETS`] when `debug` is set.
 fn filter(debug: bool) -> Targets {
     let level = if debug { Level::DEBUG } else { Level::INFO };
     DEBUG_TARGETS.into_iter().fold(

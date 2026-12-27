@@ -32,7 +32,7 @@ fn main() -> ExitCode {
     let config = match init(&cli) {
         Ok(config) => config,
         Err(err) => {
-            eprintln!("Error: {}", error_chain(&err));
+            eprintln!("Error: {err:#}");
             return ExitCode::FAILURE;
         }
     };
@@ -42,7 +42,9 @@ fn main() -> ExitCode {
     match run(&config) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
-            error!(error = error_chain(&err), "fatal error");
+            // An error value, not its text, so that the logs list its causes.
+            let err: &(dyn std::error::Error + 'static) = err.as_ref();
+            error!(error = err, "fatal error");
             ExitCode::FAILURE
         }
     }
@@ -52,23 +54,6 @@ fn init(cli: &Cli) -> anyhow::Result<Config> {
     let config = Config::load(cli.config.as_deref())?;
     logging::init(cli.debug, cli.json)?;
     Ok(config)
-}
-
-/// Formats an error with its causes, like `{:#}`, but without the causes that add nothing: some
-/// errors, such as those of the Temporal SDK, already include the text of their cause in their own.
-fn error_chain(err: &anyhow::Error) -> String {
-    let mut text = String::new();
-    for cause in err.chain() {
-        let cause = cause.to_string();
-        if text.contains(&cause) {
-            continue;
-        }
-        if !text.is_empty() {
-            text.push_str(": ");
-        }
-        text.push_str(&cause);
-    }
-    text
 }
 
 /// Starts the async runtime, and blocks until the process should exit.
@@ -138,26 +123,6 @@ async fn next_signal(interrupt: &mut Signal, terminate: &mut Signal) -> &'static
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn error_chain_joins_the_causes() {
-        let err = anyhow::anyhow!("no such file").context("failed to read the file");
-
-        assert_eq!(error_chain(&err), "failed to read the file: no such file");
-        assert_eq!(error_chain(&err), format!("{err:#}"));
-    }
-
-    #[test]
-    fn error_chain_skips_causes_that_an_earlier_message_includes() {
-        let err = anyhow::anyhow!("not found")
-            .context("validation failed: not found")
-            .context("the worker failed");
-
-        assert_eq!(
-            error_chain(&err),
-            "the worker failed: validation failed: not found"
-        );
-    }
 
     #[test]
     fn signal_requests_a_shutdown() {

@@ -31,7 +31,8 @@ tokio = { version = "1.55.0", default-features = false, features = ["macros", "r
 tokio-util = "0.7.20"
 toml = "1.2.3"
 tracing = "0.1.45"
-tracing-subscriber = { version = "0.3.24", features = ["json"] }
+tracing-log = "0.2.0"
+tracing-subscriber = { version = "0.3.24", default-features = false, features = ["ansi", "chrono", "fmt", "json", "smallvec", "tracing-log"] }
 url = "2.5.9"
 
 [dev-dependencies]

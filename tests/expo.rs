@@ -16,10 +16,11 @@ use std::{
         atomic::{AtomicBool, Ordering},
     },
     thread,
+    time::{SystemTime, UNIX_EPOCH},
 };
 
-/// Address of a Temporal server that doesn't exist: nothing listens on this port, so a connection
-/// attempt fails at once.
+/// Address of a Temporal server that doesn't exist: nothing listens on this port,
+/// so a connection attempt fails at once.
 const NO_SERVER: &str = "127.0.0.1:1";
 
 /// How a run of `expo` ended, and what it printed.
@@ -40,8 +41,8 @@ impl Run {
     }
 }
 
-/// Returns a command that runs `expo` with the given arguments, without colors in its logs, in
-/// a directory that has no default configuration file.
+/// Returns a command that runs `expo` with the given arguments, without colors in its logs,
+/// in a directory that has no default configuration file.
 fn expo(args: &[&str]) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_expo"));
     command
@@ -156,8 +157,48 @@ fn unreachable_server_is_a_fatal_error_in_the_logs() {
     let run = run(&mut expo(&["--config", file.path()]));
 
     assert_eq!(run.status, Some(1));
-    assert!(run.stdout.contains("ERROR"), "{}", run.stdout);
+    let fatal = run.stdout.lines().last().unwrap();
+    assert!(fatal.contains(" ERR src/main.rs:"), "{fatal}");
+    // The message of the error is short, and its causes follow in a list.
+    let (_, causes) = fatal
+        .split_once(r#" fatal error error="failed to connect to Temporal" error.sources=["#)
+        .unwrap_or_else(|| panic!("{fatal}"));
+    assert!(causes.ends_with(']'), "{fatal}");
     assert_eq!(run.stderr, "");
+}
+
+#[test]
+fn text_logs_start_with_the_local_time_of_day() {
+    /// A time zone that no machine is in by accident: 5 hours and 45 minutes ahead of UTC.
+    const TIME_ZONE: &str = "EXPO-05:45";
+    const OFFSET: u64 = 5 * 3600 + 45 * 60;
+    const DAY: u64 = 24 * 3600;
+    let file = ConfigFile::for_server("local-time.toml", NO_SERVER);
+    let local_time_of_day = || {
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+        (now.as_secs() + OFFSET) % DAY
+    };
+
+    let before = local_time_of_day();
+    let run = run(expo(&["--config", file.path()]).env("TZ", TIME_ZONE));
+    let after = local_time_of_day();
+
+    // The first record is "HH:MM:SS.mmm INF ...".
+    let (time, rest) = run.stdout.split_once(' ').unwrap();
+    assert!(rest.starts_with("INF "), "{}", run.stdout);
+    let (seconds, milliseconds) = time.split_once('.').unwrap();
+    assert_eq!(milliseconds.len(), 3, "{time}");
+    let parts: Vec<u64> = seconds
+        .split(':')
+        .map(|part| part.parse().unwrap())
+        .collect();
+    let [hours, minutes, seconds] = parts[..] else {
+        panic!("{time}");
+    };
+    // How long after `before` the record was logged, also when midnight is in between.
+    let logged = hours * 3600 + minutes * 60 + seconds;
+    let elapsed = (logged + DAY - before) % DAY;
+    assert!(elapsed <= (after + DAY - before) % DAY, "{time}");
 }
 
 #[test]
@@ -171,7 +212,12 @@ fn json_logs_go_to_stderr() {
     for line in run.stderr.lines() {
         assert!(line.starts_with('{') && line.ends_with('}'), "{line}");
     }
-    assert!(run.stderr.contains(r#""level":"ERROR""#), "{}", run.stderr);
+    let fatal = run.stderr.lines().last().unwrap();
+    assert!(fatal.contains(r#""level":"ERROR""#), "{fatal}");
+    assert!(
+        fatal.contains(r#""error":"failed to connect to Temporal","error.sources":["#),
+        "{fatal}"
+    );
 }
 
 #[test]
