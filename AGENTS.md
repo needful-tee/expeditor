@@ -58,7 +58,7 @@ Rules for code that takes part in these flows:
 
 - Output streams are intentional: colored text goes to STDOUT, and JSON (`--json`) goes to STDERR.
 - Text logs drop the colors when the `NO_COLOR` environment variable is set. They don't detect whether STDOUT is a terminal.
-- Text logs neutralize terminal escape sequences in messages and values (`sanitizeAttr` in `pkg/logger`), and JSON logs escape them. Neither bounds the size of a value: truncate untrusted input (e.g., an HTTP header) before logging it.
+- Text logs neutralize terminal escape sequences in messages and values (`sanitizeAttr` in `pkg/logger`, `Visitor` in `src/logging/text.rs`), and JSON logs escape them. Neither bounds the size of a value: truncate untrusted input (e.g., an HTTP header) before logging it.
 - Code under `pkg/`, except `pkg/logger` itself, logs through the logger in its context (`logger.FromContext(ctx)`, or `r.Context()` in an HTTP handler), not through the package-level `slog` functions. This keeps the logs of each test in its own output, and leaves room for per-request attributes.
 - Temporal ignores loggers attached to a context. Its client, worker, workflow, and activity loggers all derive from the one passed in `client.Options.Logger`, which `StartWorker` sets to the logger in its context (`logger.FromContext`). `main` attaches `slog.Default` to the root context.
 
@@ -96,7 +96,7 @@ The Rust code lives next to the Go code: `Cargo.toml` and `src/` at the root, on
 | `src/main.rs`, `src/cli.rs` | Binary: command line, startup, signal handling, process exit | No HTTP server to start yet |
 | `build.rs` | Build script: the version that the binary reports, and that its worker uses as its build ID | No release workflow uses it yet |
 | `src/config.rs` | TOML configuration file and its defaults | No validation yet, `[webhook]` is parsed but unused |
-| `src/logging.rs` | `tracing` subscriber: text on STDOUT, or JSON on STDERR | No per-test logger yet |
+| `src/logging.rs`, `src/logging/` | `tracing` subscriber: text on STDOUT with the parts of the Go logs, or JSON on STDERR | No per-test logger yet |
 | `src/shutdown.rs` | The deadline of a shutdown | - |
 | `src/temporal.rs`, `src/temporal/` | Temporal client and worker lifecycle, activities | Placeholder activity, no cancellation period for activities yet |
 | `tests/expo.rs` | Black-box tests of the binary: its exit statuses and output streams | Only what needs no Temporal server |
@@ -119,7 +119,8 @@ Rules:
 - A shutdown request is a `tokio_util::sync::CancellationToken`, where the Go code uses a `context.Context`.
 - A shutdown has one deadline, unlike in the Go code: `SHUTDOWN_TIMEOUT` in `src/main.rs`, from the request to the exit. `main` runs every long-lived component inside `shutdown::within_deadline`, which drops a component that is still running at the deadline, and the process then exits with status 1. Keep the deadline below the limit of the runtime environment, and don't add per-component budgets that have to add up.
 - Use `tokio::time` for sleeping, timeouts, and measuring time, so that tests can run on a paused clock (`#[tokio::test(start_paused = true)]`) without waiting in real time. That clock also jumps ahead while a test waits for real I/O, so such tests need in-memory I/O (e.g., `tokio::io::duplex`), not sockets or a Temporal server.
-- Log with the `tracing` macros. `logging::init` installs the only subscriber, and the Temporal SDK logs through it too. `--debug` lowers the level only for the crates in `DEBUG_TARGETS`, because the debug records of the HTTP/2 and gRPC crates are a flood.
+- Log with the `tracing` macros. `logging::init` installs the only subscriber, and the Temporal SDK logs through it too. `--debug` lowers the level only for the crates in `DEBUG_TARGETS`, because the debug records of the HTTP/2 and gRPC crates are a flood. Text records have the parts of the Go logs (time, level, source, message, fields), with a style of their own (`src/logging/text.rs`).
+- Log an error as a value in a field named `error` (a `&dyn Error`), not as text: both log formats then list its causes in `error.sources`.
 - `Cargo.lock` is committed, and CI builds with `--locked`.
 - The version of a release build is the one in `Cargo.toml`: a release is a clean checkout of the tag of that version (`1.2.3` or `v1.2.3`). Any other build reports the output of `git describe --tags --always --dirty`. Read it with `expo --version`, not from `Cargo.toml`.
 
