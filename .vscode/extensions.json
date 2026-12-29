@@ -1,7 +1,6 @@
 {
     "recommendations": [
         "golang.Go",
-        "rust-lang.rust-analyzer",
         "tekumara.typos-vscode",
         "tombi-toml.tombi"
     ]

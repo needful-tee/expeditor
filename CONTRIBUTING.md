@@ -145,7 +145,7 @@ go build ./cmd/expo
 Run the test suite across all packages:
 
 ```shell
-go test ./pkg/...
+go test -race ./pkg/...
 ```
 
 ### Code Quality
@@ -153,18 +153,19 @@ go test ./pkg/...
 Before opening a pull request, ensure your code is cleanly formatted and passes static analysis:
 
 ```shell
-golangci-lint fmt && golangci-lint run
+golangci-lint run --fix
 ```
 
-Also, run the tests with the data race detector and coverage profile ([matches CI](./.github/workflows/ci.yml#L46-L49)):
+Auto-generate and inspect documentation:
+
+```shell
+go doc -http
+```
+
+Dynamic analysis - identify and address test coverage regressions:
 
 ```shell
 go test -race -coverprofile=coverage.out ./pkg/...
-```
-
-Finally, identify and address test coverage regressions:
-
-```shell
 go tool cover -html=coverage.out
 ```
 
@@ -175,7 +176,7 @@ go tool cover -html=coverage.out
 
 - Follow standard Go best practices outlined in [Effective Go](https://go.dev/doc/effective_go) and [Go Code Review Comments](https://go.dev/wiki/CodeReviewComments)
 - Keep functions and methods modular, with clear logic and error handling
-- Avoid introducing **unnecessary** external dependencies
+- Avoid introducing **unnecessary** abstractions and external dependencies
 - Commenting style: see [Go doc comments](https://go.dev/doc/comment)
 - Testing: see [Go test comments](https://go.dev/wiki/TestComments) and [table-driven tests](https://go.dev/wiki/TableDrivenTests)
 

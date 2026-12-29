@@ -9,12 +9,6 @@ permissions:
   contents: read
   pull-requests: read
 
-env:
-  CARGO_TERM_COLOR: always
-  # The nightly toolchain for the unstable options in "rustfmt.toml", and for branch
-  # coverage. Keep this version in sync with ".vscode/settings.json" and "AGENTS.md".
-  RUST_NIGHTLY_TOOLCHAIN: nightly-2026-12-24
-
 jobs:
   go-tests:
     name: Go tests
@@ -34,6 +28,9 @@ jobs:
           # --fix=false: report issues, instead of silently applying the autofixes that ".golangci.yml" enables for local runs.
           # --timeout=5m: https://github.com/golangci/golangci-lint-action/issues/308
           args: --fix=false --timeout=5m
+      - name: Check spelling # Checks the whole repository, not only the Go code.
+        if: ${{ !cancelled() }}
+        uses: crate-ci/typos@530a344fe896d73d3051f14d9985d10463c95fba # v1.53.0
       - name: Build
         run: go build -v ./cmd/expo
       # Tests will find this CLI in the PATH and use it as their dev server. Without it, the Temporal SDK downloads it
@@ -60,76 +57,3 @@ jobs:
           slug: needful-tee/expeditor
           report_type: test_results
           files: ./junit.xml
-
-  rust-static-checks:
-    name: Rust static checks
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Set up Rust toolchain
-        uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
-      - name: Install nightly rustfmt
-        run: rustup toolchain install "$RUST_NIGHTLY_TOOLCHAIN" --profile minimal --component rustfmt
-      - name: Install cargo-deny
-        uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
-        with:
-          tool: cargo-deny
-
-      - name: Check formatting
-        run: cargo "+$RUST_NIGHTLY_TOOLCHAIN" fmt --check
-      - name: Check spelling # Checks the whole repository, not only the Rust code.
-        uses: crate-ci/typos@530a344fe896d73d3051f14d9985d10463c95fba # v1.53.0
-      - name: Check dependencies
-        run: cargo deny --locked check
-      - name: Lint (Clippy)
-        if: ${{ !cancelled() }}
-        run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
-      - name: Document # Shares most of the compiled dependencies with Clippy, whichever runs first.
-        if: ${{ !cancelled() }}
-        run: cargo doc --no-deps --document-private-items --locked
-        env:
-          RUSTDOCFLAGS: -D warnings
-
-  rust-tests:
-    name: Rust tests
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Set up nightly Rust toolchain
-        uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
-        with:
-          toolchain: ${{ env.RUST_NIGHTLY_TOOLCHAIN }}
-          components: llvm-tools
-      - name: Install test tools
-        uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
-        with:
-          tool: nextest,cargo-llvm-cov
-
-      # The "--branch" option is unstable, so the tests run on the
-      # nightly toolchain instead of the one pinned in "rust-toolchain.toml".
-      # The report is in the LCOV format because "--codecov" doesn't export branch data.
-      - name: Test
-        run: >
-          cargo "+$RUST_NIGHTLY_TOOLCHAIN" llvm-cov nextest
-          --profile ci
-          --all-features
-          --locked
-          --branch
-          --lcov
-          --output-path lcov.info
-
-      - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
-        with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          slug: needful-tee/expeditor
-      - name: Upload test analytics to Codecov
-        if: ${{ !cancelled() }}
-        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
-        with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          slug: needful-tee/expeditor
-          report_type: test_results
-          files: target/nextest/ci/junit.xml
