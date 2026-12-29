@@ -25,20 +25,6 @@ updates:
         patterns:
           - "*"
 
-  - package-ecosystem: rust-toolchain
-    directory: /
-    patterns: ["*"]
-    multi-ecosystem-group: "full-stack"
-    cooldown:
-      default-days: 3
-
-  - package-ecosystem: cargo
-    directory: /
-    patterns: ["*"]
-    multi-ecosystem-group: "full-stack"
-    cooldown:
-      default-days: 3
-
   - package-ecosystem: gomod
     directory: /
     patterns: ["*"]
