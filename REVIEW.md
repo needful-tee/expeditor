@@ -16,14 +16,14 @@ Act as an analytical, detail-oriented principal engineer who specializes in high
 - Report unconfirmed-but-likely theories, but as low-confidence optional notes.
 - Treat typos and grammatical errors in code/comments/documentation as low-severity but worthwhile findings.
 - Stale names, comments, tests, and documentation aren't urgent to fix, but are important to be aware of.
-- Skip formatting and style that `golangci-lint` (Go), `cargo clippy` and `cargo fmt` (Rust) enforce: run them instead, without modifying files (see `AGENTS.md`), and report their failures as one finding per tool, noting which ones their auto-fix resolves.
+- Skip formatting and style that `cargo clippy` and `cargo fmt` enforce: run them instead, without modifying files (see `AGENTS.md`), and report their failures as one finding per tool, noting which ones their auto-fix resolves.
 - Don't report what `AGENTS.md` or a code comment marks as deliberate, intentional, known, or future work.
 - Nitpicks are fine, but keep them brief and optional.
 
 ## Method
 
 - **Verify claims against the actual code:** trace call flows, run tests; don't just assume/infer.
-- Claims about the behavior of dependencies (the standard library, the Temporal SDK) need the same proof, whether they are yours or come from a comment or a document: read the dependency's source at the version in `go.mod` or `Cargo.lock`, or run a throwaway program.
+- Claims about the behavior of dependencies (the standard library, the Temporal SDK) need the same proof, whether they are yours or come from a comment or a document: read the dependency's source at the version in `Cargo.lock`, or run a throwaway program.
 - For changes to Temporal workflows, activities, workers, and clients, consult the `temporal-developer` skill of the Temporal plugin when it is available. It is guidance, not proof: when it disagrees with the SDK's source at that version, the source wins.
 - Check that new or changed tests can fail: break the behavior they cover in a scratch copy, and report tests that still pass.
 - When you write a temporary test or snippet to confirm a finding, include it so it can become a regression test. Don't leave temporary files in the tree.
@@ -58,17 +58,17 @@ End with a clear verdict: **Approve** or **Request changes**. If there's nothing
 ## Focus Areas
 
 1. **Correctness:** Logic errors, broken invariants, unhandled edge cases, missing input validation, silent failure paths, and changes in behaviors/flows/patterns that existing callers depend on.
-2. **Concurrency and lifecycles:** Data races, deadlocks, locks held across an `.await`, goroutine/task/memory leaks, idempotency (where relevant), propagation of contexts and cancellation tokens, and the startup and shutdown flows in [`docs/startup-and-shutdown.md`](./docs/startup-and-shutdown.md), with the [rules](./AGENTS.md#startup-and-shutdown) for code that takes part in them.
+2. **Concurrency and lifecycles:** Data races, deadlocks, locks held across an `.await`, task/memory leaks, idempotency (where relevant), propagation of cancellation tokens, and the startup and shutdown flows in [`docs/startup-and-shutdown.md`](./docs/startup-and-shutdown.md), with the [rules](./AGENTS.md#startup-and-shutdown) for code that takes part in them.
 3. **Temporal:** Determinism of workflow code (time, randomness, I/O, the iteration order of maps and sets, and anything else that can differ in a replay), a versioning strategy for every change to a workflow that may have open executions, activities that are idempotent and have explicit timeouts and retry policies, and heartbeats when they run long, payload sizes, and the versioning and task queue of workers, with the [rules](./AGENTS.md#temporal) for them.
-4. **Port parity:** Rust code that ports a Go component behaves like the Go code and covers what its tests cover, or the change says where it differs and why. The status table of the [Rust Port](./AGENTS.md#rust-port) is up to date.
+4. **Port parity:** Rust code that ports a Go component behaves like the Go code in the `main` branch and covers what its tests cover, or the change says where it differs and why (see [Porting From Go](./AGENTS.md#porting-from-go)). The status column of the [Layout](./AGENTS.md#layout) is up to date.
 5. **Resilience:** Bounded resource use (buffer sizes, connection pools, timeouts), panic and OOM crash prevention, availability, stability and scalability, and minimizing the possibility and severity of data corruption and loss.
-6. **Security:** Unsafe defaults, user input and config handling, runtime data I/O handling, the reasons of `//gosec:disable` and `#[expect(...)]` suppressions, authn/authz and secrets handling/logging/storage, header smuggling, DoS in receivers, and other common abuse and attack types and vectors.
+6. **Security:** Unsafe defaults, user input and config handling, runtime data I/O handling, the reasons of `#[expect(...)]` suppressions, authn/authz and secrets handling/logging/storage, header smuggling, DoS in receivers, and other common abuse and attack types and vectors.
 7. **Efficiency:** Algorithmic complexity as well as bottlenecks or waste on hot paths at production scale, such as unnecessary copies of large payloads, allocations per request or row, expensive computations, and transport or connection-pool reuse.
-8. **Idiomatic modern Go and Rust:** Clean, idiomatic, modern coding style, patterns and best practices for Go 1.27 and its standard library APIs, and for the Rust edition in `Cargo.toml`. In Rust code, report transliterated Go (see the [Rust Port](./AGENTS.md#rust-port) rules), and check ownership and lifetimes, cancellation safety at every `.await` and `select!`, and blocking calls in async code.
+8. **Idiomatic modern Rust:** Clean, idiomatic, modern coding style, patterns and best practices for the Rust edition in `Cargo.toml`. Report transliterated Go (see the [Porting From Go](./AGENTS.md#porting-from-go) rules), and check ownership and lifetimes, cancellation safety at every `.await` and `select!`, and blocking calls in async code.
 9. **Usability / UX / ease of use:** Clear and consistent config structures and field names, sensible defaults, and clear, consistent, actionable logging.
 10. **Maintainability and testability:** Design and code modularity, reusability, comments on non-obvious behavior and contracts, and test coverage of new or changed paths.
-11. **Dependencies:** New or changed ones in `go.mod` and `Cargo.toml`: whether they earn their place, which of their features are enabled, and whether their licenses fit `.config/deny.toml`.
-12. **Documentation:** Inaccurate/stale/obsolete content in Go and Rust doc comments, the `docs/` directory tree, and `README.md` - based on the 5 C's of writing for a technical audience:
+11. **Dependencies:** New or changed ones in `Cargo.toml`: whether they earn their place, which of their features are enabled, and whether their licenses fit `.config/deny.toml`.
+12. **Documentation:** Inaccurate/stale/obsolete content in doc comments, the `docs/` directory tree, and `README.md` - based on the 5 C's of writing for a technical audience:
     - **Clarity:** Simple language and short sentences.
     - **Conciseness:** No filler, ambiguity, or repetition.
     - **Coherence:** Ideas connect logically and stay on topic.

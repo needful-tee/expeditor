@@ -130,22 +130,35 @@ Contributions to documentation are always appreciated:
 To build and test locally, you need at least these tools:
 
 - Git
-- [Go](https://go.dev/dl/) (version 1.27 or newer)
-- [Golangci-lint](https://golangci-lint.run/docs/welcome/) (latest version)
-- [Editor / IDE](https://go.dev/wiki/IDEsAndTextEditorPlugins)
+- [Rust](https://www.rust-lang.org/tools/install)
+  - `rustup` installs the version that [`rust-toolchain.toml`](./rust-toolchain.toml) pins when you run the first `cargo` command
+- A nightly Rust toolchain, for formatting and test coverage:
+
+  ```shell
+  rustup toolchain install nightly-2026-12-24 \
+         --profile minimal --component rustfmt,llvm-tools
+  ```
+
+- [cargo-nextest](https://nexte.st/) and [cargo-llvm-cov](https://github.com/taiki-e/cargo-llvm-cov), for testing and coverage:
+
+  ```shell
+  cargo install --locked cargo-nextest cargo-llvm-cov
+  ```
+
+- [Editor / IDE](https://www.rust-lang.org/tools)
 
 ### Building and Testing
 
-Build with pure Go (standard):
+Build the `expo` binary (in `target/debug`):
 
 ```shell
-go build ./cmd/expo
+cargo build
 ```
 
-Run the test suite across all packages:
+Run the test suite:
 
 ```shell
-go test ./pkg/...
+cargo nextest run --workspace --all-features --locked
 ```
 
 ### Code Quality
@@ -153,19 +166,22 @@ go test ./pkg/...
 Before opening a pull request, ensure your code is cleanly formatted and passes static analysis:
 
 ```shell
-golangci-lint fmt && golangci-lint run
+cargo clippy --workspace --all-targets --all-features --locked \
+      --fix --allow-dirty --allow-staged
+cargo +nightly-2026-12-24 fmt --all
 ```
 
-Also, run the tests with the data race detector and coverage profile ([matches CI](./.github/workflows/ci.yml#L46-L49)):
+Auto-generate (without warnings) and inspect documentation:
 
 ```shell
-go test -race -coverprofile=coverage.out ./pkg/...
+cargo doc --workspace --no-deps --document-private-items --open
 ```
 
-Finally, identify and address test coverage regressions:
+Dynamic analysis - identify and address test coverage regressions:
 
 ```shell
-go tool cover -html=coverage.out
+cargo +nightly-2026-12-24 llvm-cov nextest \
+      --workspace --all-features --locked --branch --html --open
 ```
 
 ### Style Guide
@@ -173,11 +189,14 @@ go tool cover -html=coverage.out
 <!-- omit in toc -->
 #### Code Conventions
 
-- Follow standard Go best practices outlined in [Effective Go](https://go.dev/doc/effective_go) and [Go Code Review Comments](https://go.dev/wiki/CodeReviewComments)
+- [The rustdoc book: how to write documentation](https://doc.rust-lang.org/rustdoc/how-to-write-documentation.html)
+- [Rust style guide](https://doc.rust-lang.org/style-guide/)
+- [Rust API guidelines](https://rust-lang.github.io/api-guidelines/)
+- [Rust design patterns](https://rust-unofficial.github.io/patterns/)
 - Keep functions and methods modular, with clear logic and error handling
-- Avoid introducing **unnecessary** external dependencies
-- Commenting style: see [Go doc comments](https://go.dev/doc/comment)
-- Testing: see [Go test comments](https://go.dev/wiki/TestComments) and [table-driven tests](https://go.dev/wiki/TableDrivenTests)
+- Avoid introducing **unnecessary** abstractions and external dependencies
+- The Rust programming language: [writing automated tests](https://doc.rust-lang.org/book/ch11-00-testing.html)
+- [Tokio tutorial](https://tokio.rs/tokio/tutorial)
 
 ### Submitting a Pull Request
 
@@ -192,15 +211,6 @@ go tool cover -html=coverage.out
    - Describe the purpose, changes, and testing strategy of your PR
    - Reference any relevant issues (e.g., `Fixes #123` or `Closes #456`)
 6. Review expectations: read [Google's CL author's guide to getting through code review](https://google.github.io/eng-practices/review/developer/)
-
-<!-- omit in toc -->
-## You Can Stop Reading Now
-
-FYI - for educational purposes only, just in case you're interested:
-
-- [Google's Go style guide](https://google.github.io/styleguide/go/)
-- [Uber's Go style guide](https://github.com/uber-go/guide/blob/master/style.md)
-- Go Wiki deep-dives: [concurrency](https://go.dev/wiki/LearnConcurrency), [error handling](https://go.dev/wiki/LearnErrorHandling), [servers](https://go.dev/wiki/LearnServerProgramming)
 
 <!-- omit in toc -->
 ## Attribution

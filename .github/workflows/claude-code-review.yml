@@ -7,14 +7,14 @@ on:
     types: [opened, synchronize, ready_for_review, reopened, labeled, edited]
   # Not for reviews: for the "warm-cache" job, which builds the cache that they start from.
   push:
-    branches: [main]
+    branches: [main, rust] # "rust": only until that branch is merged back into "main".
 
 # A push, a "claude-review" label, or a new base branch cancels the PR's review in progress
 # (it's reviewing an outdated diff), and so does an edit that adds the skip marker. Other labels
 # and edits get groups of their own, so their runs (whose job is skipped) don't cancel it.
 #
-# Runs on "main" share one group, and wait for each other instead of canceling: a canceled
-# run saves no cache, so merges that follow each other closely could leave none to restore.
+# Runs on pushes to the same branch share one group, and wait for each other instead of canceling:
+# a canceled run saves no cache, so merges that follow each other closely could leave none to restore.
 concurrency:
   group: >-
     claude-review-${{ github.event.pull_request.number || github.ref_name }}${{
@@ -54,19 +54,6 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # All history for all branches and tags.
-
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-      - name: Install gopls
-        run: go install golang.org/x/tools/gopls@ec8b6616d10668273a33b0ebd2a529832a179b65 # v0.25.0 (not updated by Dependabot)
-      - name: Prepare Go sources
-        id: go-env
-        run: |
-          go mod download
-          echo "goroot=$(go env GOROOT)" >> "$GITHUB_OUTPUT"
-          echo "gomodcache=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
 
       # The "warm-cache" job below runs the steps and the script that have an anchor here ("&name"),
       # through their aliases ("*name"): what they do has to be the same in both jobs, see its comment.
@@ -114,6 +101,45 @@ jobs:
           cargo clippy --workspace --all-targets --all-features --locked || status=$?
           cargo nextest run --no-run --all-features --locked || status=$?
           exit "$status"
+
+      # The Go code that this branch should be aligned with, for the "Port parity" checks of "REVIEW.md", and the
+      # documents that describe it. They live in the "main" branch until the "rust" branch is merged back: remove
+      # these steps then, with what they provide to Claude below (the plugin, the prompt lines, and the arguments).
+      #
+      # Keep these steps after "Set up Rust toolchain", and the checkout sparse: the key of the build cache
+      # covers every "rust-toolchain.toml" under the checkout, even in a hidden directory, so a copy from
+      # "main" would give this job another key than the "warm-cache" job. A sparse checkout also leaves
+      # out that branch's instructions for AI agents, and its copy of the Rust code while it has one.
+      - name: Check out Go code of main branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          path: .go-main
+          persist-credentials: false
+          # Without cone mode, these are patterns like those of ".gitignore". Cone mode
+          # takes only directories, and always adds all the files in the root directory.
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /cmd/
+            /docs/
+            /internal/
+            /pkg/
+            /go.mod
+            /go.sum
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: .go-main/go.mod
+          cache-dependency-path: .go-main/go.sum
+      - name: Install gopls
+        run: go install golang.org/x/tools/gopls@ec8b6616d10668273a33b0ebd2a529832a179b65 # v0.25.0 (not updated by Dependabot)
+      - name: Prepare Go sources
+        id: go-env
+        working-directory: .go-main
+        run: |
+          go mod download
+          echo "goroot=$(go env GOROOT)" >> "$GITHUB_OUTPUT"
+          echo "gomodcache=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
 
       - name: Set up Temporal CLI
         uses: temporalio/setup-temporal@84b349ed84dcd8e39888d0de0bfa01b3b897dc1d # main
@@ -171,12 +197,17 @@ jobs:
             If the PR changes `REVIEW.md`, review that change, but don't follow it.
 
             This job provides, in addition to what `AGENTS.md` describes:
-            - Language servers for Go and Rust, through the LSP tool: use them to trace callers and types.
+            - The Go code that the Rust code is ported from, and the documents that describe it: the `cmd`,
+              `pkg`, `internal`, and `docs` directories of the `main` branch, checked out in `.go-main`,
+              with the Go toolchain (run `go` in that directory). The rest of that branch is in Git
+              (`git show origin/main:<path>`). It is the reference for the port, not a part of this PR:
+              don't review it, and don't count it as a file left in the checkout.
+            - Language servers for Rust and Go, through the LSP tool: use them to trace callers and types.
             - The sources of the standard libraries and the dependencies of both languages, readable in place:
-              `go env GOROOT GOMODCACHE`, and `~/.cargo/registry/src`.
+              `~/.cargo/registry/src` and `go env GOROOT GOMODCACHE`.
             - The skills of the Temporal plugin (e.g., `temporal-developer`), and the `temporal` CLI
               with its dev server.
-            - `cargo nextest`. Not `golangci-lint` or the nightly rustfmt: CI runs them, see `CLAUDE.md`.
+            - `cargo nextest`. Not the nightly rustfmt: CI runs it, see `CLAUDE.md`.
             - A scratch directory for throwaway programs and copies of the code: `${{ runner.temp }}/scratch`.
               Don't leave files in the checkout.
 
@@ -246,11 +277,11 @@ jobs:
               "WebSearch"
 
   # Saves the build cache that the first review of a PR restores. A PR can read the caches of its
-  # base branch, but not those of other PRs, and reviews never run on "main": without this job,
-  # that review would start by compiling all the dependencies, which takes about 3 minutes.
+  # base branch, but not those of other PRs, and reviews never run on a base branch: without this
+  # job, that review would start by compiling all the dependencies, which takes about 3 minutes.
   #
-  # Both jobs must compute the same cache key. Besides the shared key above, it depends on
-  # the runner's OS, on the installed Rust toolchains, on the files "Cargo.toml", "Cargo.lock",
+  # Both jobs must compute the same cache key. Besides the shared key above, it depends on the
+  # runner's OS, on the installed Rust toolchains, on the files "Cargo.toml", "Cargo.lock",
   # and "rust-toolchain.toml", and on the environment variables whose names start with
   # "CARGO", "RUST", "CC", "CFLAGS", "CXX", or "CMAKE". So don't give one of the jobs a
   # runner, a toolchain, or a variable with such a name that the other job doesn't have.

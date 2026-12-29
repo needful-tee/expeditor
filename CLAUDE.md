@@ -22,9 +22,9 @@ When reviewing code, commits, PRs, or diffs, read and follow [`REVIEW.md`](./REV
     review the PR's whole diff against its current base branch.
   - Approve once the blocking findings are resolved.
 - If you can't approve (e.g., you authored the PR), use `gh pr review <n> --comment` with the same verdict.
-- Don't run `golangci-lint` or `cargo fmt`, unlike what `REVIEW.md` says: the review job doesn't install them,
-  because CI runs them on the same commit. Read the results of CI's "Go tests" and "Rust static checks" jobs
-  instead, and report a failing lint or formatting step as one finding per tool.
+- Don't run `cargo fmt`, unlike what `REVIEW.md` says: the review job doesn't install the nightly rustfmt,
+  because CI runs it on the same commit. Read the result of CI's "Rust static analysis" job instead,
+  and report a failing lint or formatting step as one finding per tool.
 - If a run of another workflow hasn't finished when you are ready to write the verdict, wait for it with
   `gh run watch <run-id> --compact --interval 10`, for up to 5 minutes, and then read its result. Never watch
   the run of this review: it ends only after you do. In the verdict, say which results you still didn't see.

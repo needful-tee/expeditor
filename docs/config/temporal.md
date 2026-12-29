@@ -22,7 +22,7 @@ It is entirely optional. By default, Expeditor connects to a Temporal server on 
 
 - Optional
 - Default: `"expeditor"`
-- Names that start with `__temporal_` are reserved by Temporal, and rejected
+- Names that start with `__temporal_` are reserved by Temporal, and rejected _(not implemented yet: they are accepted)_
 
 `no_version` (boolean) - run the worker without [Worker Versioning](https://docs.temporal.io/worker-versioning)
 

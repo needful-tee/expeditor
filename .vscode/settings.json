@@ -1,6 +1,5 @@
 {
     "files.insertFinalNewline": true,
-    "go.diagnostic.vulncheck": "Imports",
     "markdown.validate.enabled": true,
     "rust-analyzer.cargo.features": "all",
     "rust-analyzer.check.command": "clippy",

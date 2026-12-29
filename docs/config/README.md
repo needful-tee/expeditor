@@ -8,7 +8,7 @@ For information about the TOML configuration language, refer to: <https://toml.i
 
 Expeditor recognizes the following sections. They are all optional, and each one is described in a dedicated page:
 
-- [`[webhook]`](./webhook.md) - the HTTP webhook that receives event notifications from third parties
+- [`[webhook]`](./webhook.md) - the HTTP webhook that receives event notifications from third parties _(not implemented yet)_
 - [`[temporal]`](./temporal.md) - the connection to the Temporal server, and the Temporal worker
 
 ## General Rules

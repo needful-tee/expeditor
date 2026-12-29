@@ -1,13 +1,12 @@
 **/.claude/settings.local.json
-/.claude-temporal-plugin/
-
 /codecov.json
-/junit.xml
 /lcov.info
-
 /config/
+.env
+
+/.claude-temporal-plugin/
+/.go-main/
 /dist/
-/expo
 
 ### https://github.com/github/gitignore/blob/main/Global/VisualStudioCode.gitignore
 
@@ -60,36 +59,6 @@ lost+found
 Network Trash Folder
 Temporary Items
 .apdisk
-
-### https://github.com/github/gitignore/blob/main/Go.gitignore
-
-# Binaries for programs and plugins
-*.exe
-*.exe~
-*.dll
-*.so
-*.dylib
-
-# Test binary, built with `go test -c`
-*.test
-
-# Code coverage profiles and other test artifacts
-*.out
-coverage.html
-coverage.txt
-coverage.xml
-*.coverprofile
-profile.cov
-
-# Dependency directories (remove the comment below to include it)
-# vendor/
-
-# Go workspace file
-go.work
-go.work.sum
-
-# env file
-.env
 
 ### https://github.com/github/gitignore/blob/main/Rust.gitignore
 

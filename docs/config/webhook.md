@@ -6,6 +6,9 @@ This section configures the HTTP webhook: the server that receives event notific
 
 It is entirely optional. By default, the server accepts HTTP/1.1 requests without TLS.
 
+> [!NOTE]
+> The HTTP webhook is not implemented yet. Expeditor reads this section and rejects unknown keys in it, but it doesn't validate or use the values.
+
 `address` - local TCP address to receive HTTP requests
 
 - Optional

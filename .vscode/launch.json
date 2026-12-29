@@ -3,18 +3,21 @@
     "configurations": [
         {
             "name": "Attach",
-            "type": "go",
+            "type": "lldb",
             "request": "attach",
-            "mode": "local",
-            "processId": 0
+            "pid": "${command:pickMyProcess}"
         },
         {
             "name": "Launch",
-            "type": "go",
+            "type": "lldb",
             "request": "launch",
-            "mode": "debug",
             "cwd": "${workspaceFolder}",
-            "program": "cmd/expo",
+            "cargo": {
+                "args": [
+                    "build",
+                    "--bin=expo"
+                ]
+            },
             "args": [
                 "--debug"
             ]
