@@ -29,7 +29,7 @@ flowchart TD
 ```
 
 1. **Initializations before logging:** CLI flags, and the TOML configuration file. Errors go to STDERR as plain text, and the process exits with status 1 (`Error: ...`), or with status 2 for bad flags or stray arguments (with a usage hint).
-2. **Logging initialization:** from here on, errors are log records, so they honor the `--debug` and `--json` CLI flags.
+2. **Logging initialization:** from here on, errors are log records, so they honor the `--quiet`, `--verbose`, and `--json` CLI flags.
 3. **Signals:** the first SIGINT or SIGTERM requests a shutdown. Every later step observes that request.
 4. **Temporal worker (`temporal::run_worker`):** connects to the Temporal server, starts the worker, and runs it until a shutdown is requested or the worker fails. It doesn't retry: if the server is unreachable, or doesn't answer within `temporal::CONNECT_TIMEOUT`, the process exits with status 1, and its supervisor is expected to restart it.
 5. **HTTP webhook** _(not implemented yet)_**:** starts the HTTP server once the worker has connected, and runs it until a shutdown is requested or the server fails.

@@ -2,16 +2,22 @@
 
 use std::path::PathBuf;
 
-use clap::Parser;
+use clap::{ArgAction, Parser};
 use expeditor::config::DEFAULT_PATH;
+use tracing::Level;
 
 /// Expeditor unifies SCM, instant messaging, and AI platforms to accelerate code reviews
 #[derive(Debug, Parser)]
 #[command(name = "expo", version = crate::VERSION)]
 pub(crate) struct Cli {
-    /// Log debug-level messages and above [default: info-level and above]
-    #[arg(short, long)]
-    pub(crate) debug: bool,
+    // The Go code has a single `--debug` flag instead of these two.
+    /// Log only warnings and errors [default: info-level messages and above]
+    #[arg(short, long, conflicts_with = "verbose")]
+    quiet: bool,
+
+    /// Log debug-level messages and above, or trace-level ones with -vv
+    #[arg(short, long, action = ArgAction::Count)]
+    verbose: u8,
 
     /// Output logs to stderr in JSON format [default: stdout with ANSI colors]
     #[arg(short, long)]
@@ -24,6 +30,19 @@ pub(crate) struct Cli {
         help = format!("Path to a TOML configuration file [default: {DEFAULT_PATH}, if it exists]")
     )]
     pub(crate) config: Option<PathBuf>,
+}
+
+impl Cli {
+    /// Returns the level of the least severe log records that the flags ask for: `--quiet` and
+    /// `--verbose` exclude each other, and `--verbose` counts up to two.
+    pub(crate) const fn log_level(&self) -> Level {
+        match (self.quiet, self.verbose) {
+            (true, _) => Level::WARN,
+            (false, 0) => Level::INFO,
+            (false, 1) => Level::DEBUG,
+            (false, _) => Level::TRACE,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -41,27 +60,62 @@ mod tests {
     fn no_arguments() {
         let cli = Cli::try_parse_from(["expo"]).unwrap();
 
-        assert!(!cli.debug);
+        assert_eq!(cli.log_level(), Level::INFO);
         assert!(!cli.json);
         assert_eq!(cli.config, None);
     }
 
     #[test]
     fn long_flags() {
-        let cli = Cli::try_parse_from(["expo", "--debug", "--json", "--config", "a.toml"]).unwrap();
+        let cli =
+            Cli::try_parse_from(["expo", "--verbose", "--json", "--config", "a.toml"]).unwrap();
 
-        assert!(cli.debug);
+        assert_eq!(cli.log_level(), Level::DEBUG);
         assert!(cli.json);
         assert_eq!(cli.config, Some(PathBuf::from("a.toml")));
     }
 
     #[test]
     fn short_flags() {
-        let cli = Cli::try_parse_from(["expo", "-dj", "-c", "a.toml"]).unwrap();
+        let cli = Cli::try_parse_from(["expo", "-vj", "-c", "a.toml"]).unwrap();
 
-        assert!(cli.debug);
+        assert_eq!(cli.log_level(), Level::DEBUG);
         assert!(cli.json);
         assert_eq!(cli.config, Some(PathBuf::from("a.toml")));
+    }
+
+    #[test]
+    fn quiet_flag_selects_the_warning_level() {
+        for flag in ["--quiet", "-q"] {
+            let cli = Cli::try_parse_from(["expo", flag]).unwrap();
+
+            assert_eq!(cli.log_level(), Level::WARN, "{flag}");
+        }
+    }
+
+    #[test]
+    fn verbose_flag_twice_selects_the_trace_level() {
+        for flags in [&["--verbose", "--verbose"][..], &["-v", "-v"], &["-vv"]] {
+            let cli = Cli::try_parse_from([&["expo"], flags].concat()).unwrap();
+
+            assert_eq!(cli.log_level(), Level::TRACE, "{flags:?}");
+        }
+    }
+
+    #[test]
+    fn verbose_flag_more_than_twice_stays_at_the_trace_level() {
+        let cli = Cli::try_parse_from(["expo", "-vvv"]).unwrap();
+
+        assert_eq!(cli.log_level(), Level::TRACE);
+    }
+
+    #[test]
+    fn quiet_and_verbose_flags_are_mutually_exclusive() {
+        for flags in [&["--quiet", "--verbose"][..], &["-v", "-q"], &["-qvv"]] {
+            let err = Cli::try_parse_from([&["expo"], flags].concat()).unwrap_err();
+
+            assert_eq!(err.kind(), ErrorKind::ArgumentConflict, "{flags:?}");
+        }
     }
 
     #[test]

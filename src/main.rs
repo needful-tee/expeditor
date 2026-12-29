@@ -52,7 +52,7 @@ fn main() -> ExitCode {
 
 fn init(cli: &Cli) -> anyhow::Result<Config> {
     let config = Config::load(cli.config.as_deref())?;
-    logging::init(cli.debug, cli.json)?;
+    logging::init(cli.log_level(), cli.json)?;
     Ok(config)
 }
 

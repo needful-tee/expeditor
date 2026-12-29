@@ -109,7 +109,14 @@ fn help_flags_print_the_usage() {
         let run = run(&mut expo(&[flag]));
 
         assert_eq!(run.status, Some(0), "{flag}");
-        for text in ["Usage: expo", "--debug", "--json", "--config", "--version"] {
+        for text in [
+            "Usage: expo",
+            "--quiet",
+            "--verbose",
+            "--json",
+            "--config",
+            "--version",
+        ] {
             assert!(run.stdout.contains(text), "{flag}: {text}");
         }
         assert_eq!(run.stderr, "", "{flag}");
@@ -165,6 +172,36 @@ fn unreachable_server_is_a_fatal_error_in_the_logs() {
         .unwrap_or_else(|| panic!("{fatal}"));
     assert!(causes.ends_with(']'), "{fatal}");
     assert_eq!(run.stderr, "");
+}
+
+#[test]
+fn quiet_flag_hides_info_records() {
+    let file = ConfigFile::for_server("quiet.toml", NO_SERVER);
+
+    let default = run(&mut expo(&["--config", file.path()]));
+    let quiet = run(&mut expo(&["--quiet", "--config", file.path()]));
+
+    assert!(default.stdout.contains(" INF "), "{}", default.stdout);
+    assert_eq!(quiet.status, Some(1));
+    // Only the fatal error is left.
+    let [fatal] = quiet.stdout.lines().collect::<Vec<_>>()[..] else {
+        panic!("{}", quiet.stdout);
+    };
+    assert!(fatal.contains(" ERR src/main.rs:"), "{fatal}");
+    assert_eq!(quiet.stderr, "");
+}
+
+#[test]
+fn verbose_flags_keep_info_records() {
+    let file = ConfigFile::for_server("verbose.toml", NO_SERVER);
+
+    for flag in ["--verbose", "-vv"] {
+        let run = run(&mut expo(&[flag, "--config", file.path()]));
+
+        assert_eq!(run.status, Some(1), "{flag}");
+        assert!(run.stdout.contains(" INF "), "{flag}: {}", run.stdout);
+        assert_eq!(run.stderr, "", "{flag}");
+    }
 }
 
 #[test]
