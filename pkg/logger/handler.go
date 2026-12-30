@@ -20,6 +20,10 @@ const (
 	// TimeFormat specifies the format for local time with millisecond granularity, but without
 	// a date prefix or a time zone suffix, because it's intended for watching logs in real time.
 	TimeFormat = "15:04:05.000"
+
+	// LevelTrace is the level of noisy debug data. It's lower than [slog.LevelDebug],
+	// and like any such level, text logs name it "TRC" and JSON logs name it "TRACE".
+	LevelTrace = slog.LevelDebug - 4
 )
 
 // newJSONHandler returns a new JSON-based [slog.Handler] for production output. It's a [slog.JSONHandler] that
@@ -96,7 +100,8 @@ func replaceAttr(noColor bool) func([]string, slog.Attr) slog.Attr {
 			return slog.String(a.Key, fmt.Sprintf("\x1b[1m%s\x1b[0m", a.Value.String()))
 
 		// Error attribute values (not just [tint.Err]): *bold* bright red ("\x1b[1;91m").
-		case a.Key == "err" || a.Key == "error":
+		// In any letter case, because the key of the Temporal SDK is "Error".
+		case strings.EqualFold(a.Key, "err") || strings.EqualFold(a.Key, "error"):
 			switch a.Value.Kind() {
 			case slog.KindString:
 				return slog.String(a.Key, fmt.Sprintf("\x1b[1;91m%s\x1b[0m", a.Value.String()))

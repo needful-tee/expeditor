@@ -78,6 +78,10 @@ linters:
       - linters:
           - errcheck
         source: "defer .*Close"
+      - linters:
+          - sloglint
+        path: pkg/logger/.*_test\.go
+        text: "key is forbidden"
 
   settings:
     depguard:
@@ -147,6 +151,9 @@ linters:
     sloglint:
       attr-only: true
       key-naming-case: snake
+      forbidden-keys:
+        - err
+        - error
     unused:
       exported-fields-are-used: false
       local-variables-are-used: false

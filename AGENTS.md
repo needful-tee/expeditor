@@ -57,9 +57,9 @@ Rules for code that takes part in these flows:
 
 - Colored text goes to STDOUT, and JSON (`--json`) goes to STDERR, on purpose. Text has no ANSI sequences when the `NO_COLOR` environment variable is set, or when its output isn't a terminal, so never in tests.
 - Text logs neutralize terminal escape sequences in messages and values (`sanitizeAttr` in `pkg/logger`), and JSON logs escape them.
-- When recording an error, its attribute must always be the first one in the call: `tint.Err(err)`, not `slog.Any("error", err)`, or `logger.ErrAttr(msg)` when the error is a message rather than an error value. Both use the key `"err"`.
+- When recording an error, its attribute must always be the first one in the call: `tint.Err(err)` or `logger.ErrAttr(msg)`. Both use the key `"err"`, and `sloglint` rejects that key and `"error"` anywhere else.
 - Levels:
-  - `Trace` (not used anywhere yet): Noisy debug data.
+  - `logger.LevelTrace` (not used anywhere yet): Noisy debug data.
   - `Debug`: Details for diagnosing a problem, off unless `--debug` is passed.
   - `Info`: Useful(!) status updates that convey more than just "time has passed".
   - `Warn`: Config/data/runtime issues that the user should be aware of (but the app is functioning as expected).

@@ -51,9 +51,10 @@ func buildAttrs(info *debug.BuildInfo) []any {
 	return attrs
 }
 
-// ErrAttr applies the [tint.Err] style to strings.
+// ErrAttr returns an attribute with the key "err" for an error that
+// is only a message, not an error value, styled like [tint.Err].
 func ErrAttr(err string) slog.Attr {
-	return tint.Attr(9, slog.String("err", err))
+	return tint.Attr(9, slog.String("err", err)) //nolint:sloglint // The only place that may use this key.
 }
 
 // Fatal logs an error message with the given attributes and exits the program with status 1.

@@ -34,9 +34,6 @@ const (
 	boldRed = esc + "[1;91m"
 	faint   = esc + "[2m"
 	reset   = esc + "[0m"
-
-	// A level that is lower than [slog.LevelDebug], like the ones of trace logs.
-	levelTrace = slog.LevelDebug - 4
 )
 
 // recordPattern matches a record of the text handler, with or without colors: its time in
@@ -65,7 +62,7 @@ func writeRecord(t *testing.T, noColor bool, level slog.Level, msg string, attrs
 	t.Helper()
 
 	var buf bytes.Buffer
-	slog.New(newTestHandler(&buf, levelTrace-4, noColor)).LogAttrs(t.Context(), level, msg, attrs...)
+	slog.New(newTestHandler(&buf, LevelTrace-4, noColor)).LogAttrs(t.Context(), level, msg, attrs...)
 
 	m := recordPattern.FindStringSubmatch(buf.String())
 	if m == nil {
@@ -84,8 +81,8 @@ func TestNewTextHandlerLevels(t *testing.T) {
 		plain string
 	}{
 		// The handler names the levels below debug, where [tint] would write an offset (e.g., "DBG-4").
-		{name: "below_trace", level: levelTrace - 4, color: esc + "[94mTRC" + reset, plain: "TRC"},
-		{name: "trace", level: levelTrace, color: esc + "[94mTRC" + reset, plain: "TRC"},
+		{name: "below_trace", level: LevelTrace - 4, color: esc + "[94mTRC" + reset, plain: "TRC"},
+		{name: "trace", level: LevelTrace, color: esc + "[94mTRC" + reset, plain: "TRC"},
 		{name: "debug", level: slog.LevelDebug, color: "DBG", plain: "DBG"},
 		{name: "info", level: slog.LevelInfo, color: esc + "[92mINF" + reset, plain: "INF"},
 		{name: "warn", level: slog.LevelWarn, color: esc + "[93mWRN" + reset, plain: "WRN"},
@@ -113,8 +110,8 @@ func TestNewJSONHandler(t *testing.T) {
 		level slog.Level
 		want  string
 	}{
-		{name: "below_trace", level: levelTrace - 4, want: "TRACE"},
-		{name: "trace", level: levelTrace, want: "TRACE"},
+		{name: "below_trace", level: LevelTrace - 4, want: "TRACE"},
+		{name: "trace", level: LevelTrace, want: "TRACE"},
 		{name: "debug", level: slog.LevelDebug, want: "DEBUG"},
 		{name: "info", level: slog.LevelInfo, want: "INFO"},
 		{name: "above_info", level: slog.LevelInfo + 1, want: "INFO+1"},
@@ -125,9 +122,9 @@ func TestNewJSONHandler(t *testing.T) {
 			t.Parallel()
 
 			var buf bytes.Buffer
-			l := slog.New(newJSONHandler(&buf, levelTrace-4))
+			l := slog.New(newJSONHandler(&buf, LevelTrace-4))
 			// Only the level of the record gets a name, not an attribute that looks like it.
-			l.Log(t.Context(), tt.level, "message", slog.Group("group", slog.Any(slog.LevelKey, levelTrace)))
+			l.Log(t.Context(), tt.level, "message", slog.Group("group", slog.Any(slog.LevelKey, LevelTrace)))
 
 			var record struct {
 				Level  string `json:"level"`
@@ -144,7 +141,7 @@ func TestNewJSONHandler(t *testing.T) {
 			if record.Level != tt.want {
 				t.Errorf("level = %q, want %q", record.Level, tt.want)
 			}
-			if want := levelTrace.String(); record.Group.Level != want {
+			if want := LevelTrace.String(); record.Group.Level != want {
 				t.Errorf("level attribute in a group = %q, want %q", record.Group.Level, want)
 			}
 			if got, want := filepath.Base(record.Source.File), "handler_test.go"; got != want {
@@ -247,6 +244,13 @@ func TestNewTextHandlerMessageAndAttrs(t *testing.T) {
 			attrs: []slog.Attr{slog.Any("error", err)},
 			color: bold + "m" + reset + " " + key("error") + `"` + boldRed + "an error" + reset + `"`,
 			plain: `m error="an error"`,
+		},
+		{
+			name:  "error_key_of_temporal_sdk",
+			msg:   "m",
+			attrs: []slog.Attr{slog.Any("Error", err)}, //nolint:sloglint // Not snake case: that's the SDK's key.
+			color: bold + "m" + reset + " " + key("Error") + `"` + boldRed + "an error" + reset + `"`,
+			plain: `m Error="an error"`,
 		},
 		{
 			name:  "error_string",
