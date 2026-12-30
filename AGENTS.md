@@ -2,7 +2,7 @@
 
 ## Overview
 
-Expeditor (`expo`) is a single Go binary that runs a [Temporal](https://temporal.io/) worker. [`README.md`](./README.md) describes the product vision; most of it isn't implemented yet. Today the binary parses its flags and configuration, sets up logging, and runs a worker with no workflows or activities registered, next to an HTTP server whose routes (event webhooks, OAuth redirects, and health probes) are mostly stubs.
+Expeditor (`expo`) is a single Go binary that runs a [Temporal](https://temporal.io/) worker next to an HTTP server. [`README.md`](./README.md) describes the product vision; most of it isn't implemented yet: see [Known Temporary Gaps](#known-temporary-gaps).
 
 Human-oriented setup, commands, and style links are in [`CONTRIBUTING.md`](./CONTRIBUTING.md). This file adds what isn't obvious from there or from the code.
 
@@ -10,7 +10,7 @@ Expeditor is being ported from Go to Rust in the `rust` branch, which has only t
 
 ## Keeping This File Useful
 
-Update this file in the same change that makes one of its statements wrong or stale, or that adds an invariant a newcomer couldn't infer from the code. Keep it short. Prefer a pointer to the code over a description of it.
+Update this file in the same change that makes one of its statements wrong or stale, or that adds an invariant a newcomer couldn't infer from the code, and trim statements that turn out to be inefficient. Keep it short. Prefer a pointer to the code over a description of it.
 
 ## Layout
 
@@ -19,17 +19,15 @@ Update this file in the same change that makes one of its statements wrong or st
 | `cmd/expo` | CLI entry point, flags, signal handling, startup & process exit |
 | `pkg/config` | TOML config types and file parsing; defaults and validation live in each package's `CheckConfig` |
 | `pkg/http` | HTTP server: event webhooks, OAuth redirects, and health probes |
-| `pkg/logger` | `slog` setup, logger-in-context helpers, `Fatal` |
+| `pkg/logger` | `slog` setup, customized handlers, and helper functions |
 | `pkg/temporal` | Temporal client and worker lifecycle |
-| `internal/loggertest` | Test-only logger, never import it in non-test code |
 
 ## Commands
 
 - Build: `go build ./cmd/expo`
 - Fast tests: `go test -short ./...` (skips tests that need a Temporal dev server)
 - Full tests, like CI: `go test -race ./pkg/...`
-- Lint and format locally: `golangci-lint run` and `golangci-lint fmt`. Both **modify files**: `.golangci.yml` sets `fix: true` on purpose.
-- Lint without modifying files (CI, reviews, agents that must not touch the tree): `golangci-lint run --fix=false` and `golangci-lint fmt --diff`.
+- Lint and format: `golangci-lint run` **modifies files**, because `.golangci.yml` sets `fix: true` on purpose. Without modifying them (CI, reviews, agents that must not touch the tree): `golangci-lint run --fix=false` and `golangci-lint fmt --diff`.
 - Spelling: CI runs [`typos`](https://github.com/crate-ci/typos) on the whole repository, in the same job as the lint and the tests. Its settings are in `_typos.toml`.
 
 ## Startup and Shutdown
@@ -55,28 +53,36 @@ Rules for code that takes part in these flows:
 - TLS means TLS 1.3, for servers and clients alike: every `tls.Config` sets `MinVersion: tls.VersionTLS13`, and no configuration key may lower it. `docs/config` promises this to users.
 - A configuration value must never be able to crash the process. If a library panics on some input (e.g., the Temporal SDK on task queues that start with `__temporal_`), reject that input in `CheckConfig`.
 
-## Logging and Errors
+## Logging
 
-- Output streams are intentional: colored text goes to STDOUT, and JSON (`--json`) goes to STDERR.
-- Text logs drop the colors when the `NO_COLOR` environment variable is set. They don't detect whether STDOUT is a terminal.
-- Text logs neutralize terminal escape sequences in messages and values (`sanitizeAttr` in `pkg/logger`), and JSON logs escape them. Neither bounds the size of a value: truncate untrusted input (e.g., an HTTP header) before logging it.
+- Colored text goes to STDOUT, and JSON (`--json`) goes to STDERR, on purpose. Text has no ANSI sequences when the `NO_COLOR` environment variable is set, or when its output isn't a terminal, so never in tests.
+- Text logs neutralize terminal escape sequences in messages and values (`sanitizeAttr` in `pkg/logger`), and JSON logs escape them.
+- When recording an error, its attribute must always be the first one in the call: `tint.Err(err)`, not `slog.Any("error", err)`, or `logger.ErrAttr(msg)` when the error is a message rather than an error value. Both use the key `"err"`.
+- Levels:
+  - `Trace` (not used anywhere yet): Noisy debug data.
+  - `Debug`: Details for diagnosing a problem, off unless `--debug` is passed.
+  - `Info`: Useful(!) status updates that convey more than just "time has passed".
+  - `Warn`: Config/data/runtime issues that the user should be aware of (but the app is functioning as expected).
+  - `Error`: Unexpected app issues, usually bugs (at least in the sense that they should be handled better in order to recover/ignore), and unrecoverable issues that make the process exit (`logger.Fatal`).
+- Security & privacy:
+  - Text and JSON logs don't bound the size of a value: truncate untrusted input (e.g., an HTTP header) before logging it.
+  - If logging URLs, use `url.Redacted()` to prevent credential leakage, or `url.EscapedPath()`, i.e. without the query which isn't redacted.
+  - Never log secrets or potentially sensitive input: tokens, signing secrets, OAuth codes, HTTP headers and query parameters that may carry them (e.g., `Authorization`, a webhook's signature), or TLS key material.
 - Code under `pkg/`, except `pkg/logger` itself, logs through the logger in its context (`logger.FromContext(ctx)`, or `r.Context()` in an HTTP handler), not through the package-level `slog` functions. This keeps the logs of each test in its own output, and leaves room for per-request attributes.
 - Temporal ignores loggers attached to a context. Its client, worker, workflow, and activity loggers all derive from the one passed in `client.Options.Logger`, which `StartWorker` sets to the logger in its context (`logger.FromContext`). `main` attaches `slog.Default` to the root context.
 
 ## Temporal
 
-- Workers use Worker Versioning: the deployment name is `expeditor`, the build ID is the binary's module version (`debug.BuildInfo.Main.Version`), and the default behavior is auto-upgrade.
-- A versioned worker receives no tasks until its version is set as the deployment's current (or ramping) one. This is a manual step today (`temporal worker deployment set-current-version`).
-- `no_version = true` in the configuration runs an unversioned worker, which receives tasks right away. It is meant for local development.
+- Workers use Worker Versioning unless `no_version = true`, with auto-upgrade as the default behavior. [`docs/config/temporal.md`](./docs/config/temporal.md) has the deployment name, the build ID (`debug.BuildInfo.Main.Version` in the code), and the manual step that a versioned worker needs before it receives any tasks.
 - Workflow code must be deterministic. Changing a workflow that may have open executions requires a versioning strategy, not an in-place edit.
 
 ## Testing
 
-- `cmd` and `internal` have no tests, and CI tests only `./pkg/...`.
+- `cmd` has no tests, and CI tests only `./pkg/...`.
 - A test that starts a goroutine must stop it and wait for it in `t.Cleanup`, including on failure paths.
 - Tests don't match the text of error messages. They identify an error with `errors.Is` or `errors.AsType` when it has a value or a type to match, and otherwise check only that it isn't nil.
-- `loggertest.New(t)` writes to the test's own output, and **panics if anything logs after the test has completed**. The `pkg/http` and `pkg/temporal` tests attach it to the context of the component under test (`logger.WithContext`), so that component must stop logging before the test returns.
-- The `pkg/http` tests call `server.run` with their own listener to inject TLS configurations and listener failures. Tests of the server's own settings (e.g., its timeouts) build it with `newServer`, as `RunWebhook` does. Tests of time-based behavior (e.g., the shutdown grace period) run in a `synctest` bubble on the in-memory `pipeListener`, so they don't wait in real time.
+- A test's logger is `slog.New(logger.NewTextHandler(t.Output(), slog.LevelDebug))`: it writes to the test's own output, and **panics if anything logs after the test has completed**. The `pkg/http` and `pkg/temporal` tests attach it to the context of the component under test (`logger.WithContext`), so that component must stop logging before the test returns.
+- The `pkg/http` tests call `server.run` with their own listener (or `newServer`, to check the server's own settings), and tests of time-based behavior run in a `synctest` bubble on the in-memory `pipeListener`, so they don't wait in real time.
 - Tests that need a Temporal server call `sharedDevServer(t)` (in `pkg/temporal`). It starts one server for the whole package on first use, skips the test under `-short`, and uses the `temporal` CLI if installed (the SDK downloads it otherwise). CI installs the latest CLI with `temporalio/setup-temporal`: the action is pinned, the CLI version isn't.
 - The dev server is shared and keeps state between runs, including the pollers of stopped workers. Give each run a unique task queue name, e.g. `t.Name()` plus `rand.Text()`, or `go test -count=2` fails.
 
@@ -84,6 +90,7 @@ Rules for code that takes part in these flows:
 
 - `golangci-lint` handles formatting, import grouping, and line length (130 columns for code, 120 for doc comments). Don't hand-format around it.
 - Leave unused parameters unnamed (`func f(*T)`): `revive` reports named ones, and `unused` reports blank ones (`_`). When another parameter needs a name, suppress `unused` with a reason.
+- Logging uses only `log/slog`, with attribute functions (e.g., `slog.String("key", val)`), never bare `"key", value` pairs, and with `snake_case` keys.
 - Suppressions need a specific rule and a reason: `//gosec:disable G304 // Reason.` or `//nolint:rule // Reason.`
 - Doc comments are full sentences that end with a period, and use doc links (`[pkg.Name]`). A link to a package that the file doesn't import needs the full import path.
 - Avoid new dependencies unless they clearly earn their place.
@@ -94,3 +101,4 @@ Rules for code that takes part in these flows:
 - [`docs/setup`](./docs/setup/slack/app.md) describes the target Slack setup, ahead of the code: `expo` doesn't read the `EXPO_SLACK_*` environment variables, and has no OAuth flow at startup yet.
 - Incoming third-party event notifications are read and then dropped: their signatures are not verified, and they are not dispatched.
 - Temporal workflows and activities are not defined or implemented.
+- `pkg/logger` works around two issues that the next release of `tint` fixes (the first one with its pull requests 126 and 127). After upgrading to it, follow the comments that start with `"After the next release of [tint]"` in `handler.go` and `handler_test.go`.

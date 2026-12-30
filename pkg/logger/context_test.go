@@ -20,12 +20,36 @@ func TestFromContext(t *testing.T) {
 		ctx  context.Context //nolint:containedctx // Test input.
 		want *slog.Logger
 	}{
-		{name: "attached", ctx: WithContext(t.Context(), l1), want: l1},
-		{name: "attached_to_parent", ctx: context.WithValue(WithContext(t.Context(), l1), otherKey{}, 1), want: l1},
-		{name: "attached_again", ctx: WithContext(WithContext(t.Context(), l1), l2), want: l2},
-		{name: "not_attached", ctx: t.Context(), want: slog.Default()},
-		{name: "nil_logger_attached", ctx: WithContext(t.Context(), nil), want: slog.Default()},
-		{name: "nil_context", ctx: nilCtx, want: slog.Default()},
+		{
+			name: "attached",
+			ctx:  WithContext(t.Context(), l1),
+			want: l1,
+		},
+		{
+			name: "attached_to_parent",
+			ctx:  context.WithValue(WithContext(t.Context(), l1), otherKey{}, 1),
+			want: l1,
+		},
+		{
+			name: "attached_again",
+			ctx:  WithContext(WithContext(t.Context(), l1), l2),
+			want: l2,
+		},
+		{
+			name: "not_attached",
+			ctx:  t.Context(),
+			want: slog.Default(),
+		},
+		{
+			name: "nil_logger_attached",
+			ctx:  WithContext(t.Context(), nil),
+			want: slog.Default(),
+		},
+		{
+			name: "nil_context",
+			ctx:  nilCtx,
+			want: slog.Default(),
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

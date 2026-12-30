@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/lmittmann/tint"
 	"go.temporal.io/sdk/client"
 
 	"needful-t.ee/expeditor/pkg/config"
@@ -147,7 +148,7 @@ func (s *server) run(ctx context.Context, ln net.Listener) error {
 	case err == nil:
 		s.lastCall.Store(new(time.Now()))
 	case ctx.Err() == nil:
-		l.Warn("Temporal health check failed", slog.Any("error", err))
+		l.Warn("Temporal health check failed", tint.Err(err))
 	default:
 		// A shutdown request that interrupts the health check is not a failure.
 	}

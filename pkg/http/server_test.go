@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -21,7 +22,6 @@ import (
 
 	"go.temporal.io/sdk/client"
 
-	"needful-t.ee/expeditor/internal/loggertest"
 	"needful-t.ee/expeditor/pkg/config"
 	"needful-t.ee/expeditor/pkg/logger"
 	"needful-t.ee/expeditor/pkg/temporal"
@@ -57,7 +57,8 @@ func TestRunWebhook(t *testing.T) {
 			cfg.Webhook.Address = unusedAddr(t)
 			url := fmt.Sprintf("%s://%s/livez", tt.scheme, cfg.Webhook.Address)
 
-			ctx, cancel := context.WithCancelCause(logger.WithContext(t.Context(), loggertest.New(t)))
+			l := slog.New(logger.NewTextHandler(t.Output(), slog.LevelDebug))
+			ctx, cancel := context.WithCancelCause(logger.WithContext(t.Context(), l))
 			done := runInBackground(t, cancel, func() error { return RunWebhook(ctx, cfg, fakeTemporal{}) })
 
 			got := getWhenLive(t, url, roots, tt.cfg.H2C, done)
@@ -92,7 +93,7 @@ func TestRunWebhook(t *testing.T) {
 
 			// A second server can't listen on the same address. This is a failure, not a graceful
 			// shutdown. The timeout only keeps the test from hanging if that server starts anyway.
-			ctx2, cancel2 := context.WithTimeout(logger.WithContext(t.Context(), loggertest.New(t)), testTimeout)
+			ctx2, cancel2 := context.WithTimeout(logger.WithContext(t.Context(), l), testTimeout)
 			t.Cleanup(cancel2)
 			if err := RunWebhook(ctx2, cfg, fakeTemporal{}); err == nil {
 				t.Error("RunWebhook() error = nil, want an error for an address that is already in use")
@@ -121,7 +122,8 @@ func TestRunWebhook(t *testing.T) {
 func TestRunWebhookUnusableTLSFiles(t *testing.T) {
 	t.Parallel()
 
-	ctx, cancel := context.WithTimeout(logger.WithContext(t.Context(), loggertest.New(t)), testTimeout)
+	l := slog.New(logger.NewTextHandler(t.Output(), slog.LevelDebug))
+	ctx, cancel := context.WithTimeout(logger.WithContext(t.Context(), l), testTimeout)
 	t.Cleanup(cancel)
 
 	missing := filepath.Join(t.TempDir(), "missing.pem")
@@ -148,7 +150,8 @@ func TestRunWebhookCanceledBeforeStart(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			ctx, cancel := context.WithCancelCause(logger.WithContext(t.Context(), loggertest.New(t)))
+			l := slog.New(logger.NewTextHandler(t.Output(), slog.LevelDebug))
+			ctx, cancel := context.WithCancelCause(logger.WithContext(t.Context(), l))
 			cancel(errors.New("test shutdown"))
 
 			cfg := &config.Details{Webhook: tt.cfg}
@@ -218,7 +221,7 @@ func TestNewServerTimeouts(t *testing.T) {
 			t.Parallel()
 
 			synctest.Test(t, func(t *testing.T) {
-				l := loggertest.New(t)
+				l := slog.New(logger.NewTextHandler(t.Output(), slog.LevelDebug))
 				s, err := newServer(&config.Details{}, fakeTemporal{}, l)
 				if err != nil {
 					t.Fatal(err)
@@ -271,7 +274,7 @@ func TestNewServerReadTimeout(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		l := loggertest.New(t)
+		l := slog.New(logger.NewTextHandler(t.Output(), slog.LevelDebug))
 		s, err := newServer(&config.Details{}, fakeTemporal{}, l)
 		if err != nil {
 			t.Fatal(err)
@@ -349,7 +352,8 @@ func TestServerRun(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			ctx, cancel := context.WithCancelCause(logger.WithContext(t.Context(), loggertest.New(t)))
+			l := slog.New(logger.NewTextHandler(t.Output(), slog.LevelDebug))
+			ctx, cancel := context.WithCancelCause(logger.WithContext(t.Context(), l))
 
 			s := &server{temporal: fakeTemporal{}}
 			s.Protocols = protocols(&config.Details{Webhook: config.Webhook{H2C: tt.h2c}})
@@ -404,7 +408,8 @@ func TestServerRun(t *testing.T) {
 func TestServerRunRoutes(t *testing.T) {
 	t.Parallel()
 
-	ctx, cancel := context.WithCancelCause(logger.WithContext(t.Context(), loggertest.New(t)))
+	l := slog.New(logger.NewTextHandler(t.Output(), slog.LevelDebug))
+	ctx, cancel := context.WithCancelCause(logger.WithContext(t.Context(), l))
 	s := &server{temporal: fakeTemporal{}}
 	ln := newListener(t)
 	root := "http://" + ln.Addr().String()
@@ -487,7 +492,8 @@ func TestServerRunTemporalHealth(t *testing.T) {
 				ln := newPipeListener()
 
 				// The bubble waits for the server's goroutine, so stop the server even if the test fails.
-				ctx, cancel := context.WithCancelCause(logger.WithContext(t.Context(), loggertest.New(t)))
+				l := slog.New(logger.NewTextHandler(t.Output(), slog.LevelDebug))
+				ctx, cancel := context.WithCancelCause(logger.WithContext(t.Context(), l))
 				defer cancel(nil)
 
 				start := time.Now()
@@ -543,7 +549,8 @@ func TestServerRunWithoutCertificate(t *testing.T) {
 	t.Parallel()
 
 	// The timeout only keeps the test from hanging if the server doesn't report its failure.
-	ctx, cancel := context.WithTimeout(logger.WithContext(t.Context(), loggertest.New(t)), testTimeout)
+	l := slog.New(logger.NewTextHandler(t.Output(), slog.LevelDebug))
+	ctx, cancel := context.WithTimeout(logger.WithContext(t.Context(), l), testTimeout)
 	t.Cleanup(cancel)
 
 	ln := newListener(t)
@@ -641,8 +648,8 @@ func runWithInFlightRequest(
 	t.Helper()
 
 	ln := newPipeListener()
-
-	ctx, cancel := context.WithCancelCause(logger.WithContext(t.Context(), loggertest.New(t)))
+	l := slog.New(logger.NewTextHandler(t.Output(), slog.LevelDebug))
+	ctx, cancel := context.WithCancelCause(logger.WithContext(t.Context(), l))
 	done := make(chan error, 1)
 	go func() { done <- s.run(ctx, ln) }()
 
