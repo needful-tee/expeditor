@@ -14,7 +14,6 @@ import (
 	"testing"
 	"testing/iotest"
 
-	"needful-t.ee/expeditor/internal/loggertest"
 	"needful-t.ee/expeditor/pkg/logger"
 )
 
@@ -186,7 +185,7 @@ func TestServerServeDispatcher(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			ctx := logger.WithContext(t.Context(), loggertest.New(t))
+			ctx := logger.WithContext(t.Context(), slog.New(logger.NewTextHandler(t.Output(), slog.LevelDebug)))
 			r := httptest.NewRequestWithContext(ctx, http.MethodPost, "/webhook/"+tt.provider, tt.body)
 			r.SetPathValue("provider", tt.provider)
 			r.ContentLength = tt.length

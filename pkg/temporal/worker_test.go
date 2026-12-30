@@ -14,7 +14,6 @@ import (
 	enumspb "go.temporal.io/api/enums/v1"
 	"go.temporal.io/sdk/client"
 
-	"needful-t.ee/expeditor/internal/loggertest"
 	"needful-t.ee/expeditor/pkg/config"
 	"needful-t.ee/expeditor/pkg/logger"
 	"needful-t.ee/expeditor/pkg/temporal"
@@ -44,7 +43,8 @@ func TestStartWorker(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			ctx, cancel := context.WithTimeout(logger.WithContext(t.Context(), loggertest.New(t)), testCaseTimeout)
+			l := slog.New(logger.NewTextHandler(t.Output(), slog.LevelDebug))
+			ctx, cancel := context.WithTimeout(logger.WithContext(t.Context(), l), testCaseTimeout)
 			t.Cleanup(cancel)
 
 			cfg := &config.Details{
@@ -114,7 +114,8 @@ func TestStartWorkerStopsWithContext(t *testing.T) {
 
 	// The only sign that a worker has stopped is this log message of the Temporal SDK.
 	stopped := make(chan struct{})
-	h := logWatcher{Handler: loggertest.New(t).Handler(), msg: "Stopped Worker", seen: stopped, once: new(sync.Once)}
+	l := logger.NewTextHandler(t.Output(), slog.LevelDebug)
+	h := logWatcher{Handler: l, msg: "Stopped Worker", seen: stopped, once: new(sync.Once)}
 	ctx, cancel := context.WithCancelCause(logger.WithContext(t.Context(), slog.New(h)))
 	t.Cleanup(func() { cancel(nil) })
 
@@ -161,7 +162,7 @@ func TestStartWorkerStopsWithContext(t *testing.T) {
 func TestStartWorkerDialError(t *testing.T) {
 	t.Parallel()
 
-	ctx := logger.WithContext(t.Context(), loggertest.New(t))
+	ctx := logger.WithContext(t.Context(), slog.New(logger.NewTextHandler(t.Output(), slog.LevelDebug)))
 	cfg := &config.Details{
 		Temporal: config.Temporal{
 			Address:   unusedAddr(t),
@@ -180,7 +181,8 @@ func TestStartWorkerDialError(t *testing.T) {
 func TestStartWorkerCanceledDuringDial(t *testing.T) {
 	t.Parallel()
 
-	ctx, cancel := context.WithCancel(logger.WithContext(t.Context(), loggertest.New(t)))
+	l := slog.New(logger.NewTextHandler(t.Output(), slog.LevelDebug))
+	ctx, cancel := context.WithCancel(logger.WithContext(t.Context(), l))
 	cancel()
 
 	cfg := &config.Details{
@@ -204,7 +206,8 @@ func TestStartWorkerStartError(t *testing.T) {
 	t.Parallel()
 	srv := sharedDevServer(t)
 
-	ctx, cancel := context.WithTimeout(logger.WithContext(t.Context(), loggertest.New(t)), testCaseTimeout)
+	l := slog.New(logger.NewTextHandler(t.Output(), slog.LevelDebug))
+	ctx, cancel := context.WithTimeout(logger.WithContext(t.Context(), l), testCaseTimeout)
 	t.Cleanup(cancel)
 
 	// The worker can connect to the server, but can't start in a namespace that doesn't exist.

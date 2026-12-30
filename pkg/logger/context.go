@@ -1,3 +1,5 @@
+// Package logger implements custom [slog.Handler]s for interactive terminal sessions,
+// and provides utilities for working with [slog] and [context.Context] together.
 package logger
 
 import (
