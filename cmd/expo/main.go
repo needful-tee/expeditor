@@ -5,10 +5,12 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"log/slog"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime/debug"
 	"syscall"
 
@@ -25,11 +27,22 @@ func main() {
 		os.Exit(1)
 	}
 
-	opts := flags(info)
-	if opts.exit {
+	opts, err := config.ParseFlags(os.Args[1:])
+	usage := config.Usage(filepath.Base(os.Args[0]))
+	switch {
+	case errors.Is(err, flag.ErrHelp):
+		fmt.Println(usage)
+		os.Exit(0)
+	case err != nil:
+		fmt.Fprintln(os.Stderr, "Error:", err)
+		fmt.Fprintln(os.Stderr, usage)
+		os.Exit(2) // Same as the exit status of the [flag] package for invalid flags.
+	case opts.Version:
+		fmt.Printf("Expeditor version: %s\n", info.Main.Version)
 		os.Exit(0)
 	}
-	cfg, err := config.ParseFile(opts.configPath, opts.explicitPath)
+
+	cfg, err := config.ParseFile(opts.TOMLPath, opts.ExplicitPath)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "Error:", err)
 		os.Exit(1)
@@ -43,7 +56,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	logger.InitSlogDefault(opts.debugLog, opts.structured, info)
+	logger.InitSlogDefault(opts.MinLevel, opts.JSONLog, info)
 	ctx, stop := context.WithCancelCause(logger.WithContext(context.Background(), slog.Default()))
 	waitForInterrupt(ctx, stop)
 	version := info.Main.Version

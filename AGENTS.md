@@ -16,11 +16,12 @@ Update this file in the same change that makes one of its statements wrong or st
 
 | Path | Role |
 | --- | --- |
-| `cmd/expo` | CLI entry point, flags, signal handling, startup & process exit |
-| `pkg/config` | TOML config types and file parsing; defaults and validation live in each package's `CheckConfig` |
+| `cmd/expo` | CLI entry point, process startup & shutdown, OS signal trapping |
+| `pkg/config` | Parsing of CLI flags and the TOML config file; defaults and validation live in each package's `CheckConfig` |
 | `pkg/http` | HTTP server: event webhooks, OAuth redirects, and health probes |
 | `pkg/logger` | `slog` setup, customized handlers, and helper functions |
 | `pkg/temporal` | Temporal client and worker lifecycle |
+| `internal/fakefs` | Test helper: file systems that fail on purpose |
 
 ## Commands
 
@@ -44,10 +45,13 @@ Rules for code that takes part in these flows:
 
 ## Configuration
 
-- Flags are defined in `cmd/expo/flags.go`. The help text is custom, so a new flag needs three things: its long form, its short form, and its line in the help text.
-- The configuration file defaults to `config/expo.toml` (ignored by Git). A missing file is fine only when `--config` wasn't passed; an explicit path must exist.
+- Flags are defined in `pkg/config/flags.go`, which returns errors and the usage text: `cmd/expo` prints them and exits.
+- `--help` and `-h` are the exception: they aren't defined, so that parsing stops at them with `flag.ErrHelp`, and help wins over whatever follows it.
+- The help text is custom, so a new flag needs four things: its long form, its short form, its line in the help text, and its cases in `TestParseFlags` and `TestUsage`.
+- The `flag` package can't combine short flags in one argument (`-qj`), so `-qq` and `-vv` are registered as flags of their own. `--quiet` and `--verbose` exclude each other, take no value (`-v=false`), and may be repeated only once: a third `--quiet` would hide `Error` records, and a third `--verbose` is rejected for symmetry.
+- The default configuration file path is `config/expo.toml` (which is ignored by Git). A missing file is fine only when `--config` wasn't specified; an explicit path must exist.
 - Decoding is strict: unknown keys are errors. Errors include the file path and the offending line.
-- To add a key: add the field with a `toml` tag in `pkg/config/parse.go`, set its default and validate it in the `CheckConfig` function of the package that uses it (`pkg/http/config.go`, `pkg/temporal/config.go`), and add cases to that package's `TestCheckConfig`. Also add the key to `validTOML` and its expected value in `pkg/config/parse_test.go`: `TestCheckConfig` builds the structs directly, so only `TestParseFile` catches a wrong `toml` tag. `main` must call every `CheckConfig` before it initializes logging.
+- To add a key: add the field with a `toml` tag in `pkg/config/file.go`, set its default and validate it in the `CheckConfig` function of the package that uses it (`pkg/http/config.go`, `pkg/temporal/config.go`), and add cases to that package's `TestCheckConfig`. Also add the key to `validTOML` and its expected value in `pkg/config/file_test.go`: `TestCheckConfig` builds the structs directly, so only `TestParseFile` catches a wrong `toml` tag. `main` must call every `CheckConfig` before it initializes logging.
 - [`docs/config`](./docs/config/README.md) is the user-facing reference of the configuration file, with one page per section. Update it in the same change that adds, removes, or changes a key, its default, or its validation.
 - Decode errors print the offending line of the file and its neighbors. Before the file can hold secrets, either keep them out of it (reference environment variables or file paths, e.g. `api_key_file`) or redact those lines.
 - TLS means TLS 1.3, for servers and clients alike: every `tls.Config` sets `MinVersion: tls.VersionTLS13`, and no configuration key may lower it. `docs/config` promises this to users.
@@ -59,10 +63,10 @@ Rules for code that takes part in these flows:
 - Text logs neutralize terminal escape sequences in messages and values (`sanitizeAttr` in `pkg/logger`), and JSON logs escape them.
 - When recording an error, its attribute must always be the first one in the call: `tint.Err(err)` or `logger.ErrAttr(msg)`. Both use the key `"err"`, and `sloglint` rejects that key and `"error"` anywhere else.
 - Levels:
-  - `logger.LevelTrace` (not used anywhere yet): Noisy debug data.
-  - `Debug`: Details for diagnosing a problem, off unless `--debug` is passed.
-  - `Info`: Useful(!) status updates that convey more than just "time has passed".
-  - `Warn`: Config/data/runtime issues that the user should be aware of (but the app is functioning as expected).
+  - `logger.LevelTrace` (no record is logged at it yet): Noisy debug data, off unless `--verbose` is passed twice (`-vv`).
+  - `Debug`: Details for diagnosing a problem, off unless `--verbose` is passed.
+  - `Info`: Useful(!) status updates that convey more than just "time has passed", off when `--quiet` is passed.
+  - `Warn`: Config/data/runtime issues that the user should be aware of (although the app is functioning as expected), off when `--quiet` is passed twice (`-qq`).
   - `Error`: Unexpected app issues, usually bugs (at least in the sense that they should be handled better in order to recover/ignore), and unrecoverable issues that make the process exit (`logger.Fatal`).
 - Security & privacy:
   - Text and JSON logs don't bound the size of a value: truncate untrusted input (e.g., an HTTP header) before logging it.
@@ -75,12 +79,15 @@ Rules for code that takes part in these flows:
 
 - Workers use Worker Versioning unless `no_version = true`, with auto-upgrade as the default behavior. [`docs/config/temporal.md`](./docs/config/temporal.md) has the deployment name, the build ID (`debug.BuildInfo.Main.Version` in the code), and the manual step that a versioned worker needs before it receives any tasks.
 - Workflow code must be deterministic. Changing a workflow that may have open executions requires a versioning strategy, not an in-place edit.
+- Before writing, changing, or reviewing workflows, activities, workers, or clients, consult the `temporal-developer` skill of the Temporal plugin when it is available. It is guidance, not proof: when it disagrees with the SDK's source at the version in `go.mod`, the source wins.
 
 ## Testing
 
-- `cmd` has no tests, and CI tests only `./pkg/...`.
+- `cmd` and `internal` have no tests, and CI tests only `./pkg/...`. The tests of `pkg` cover the helpers in `internal` by using them.
+- To test filesystem failures that can happen but are hard to reproduce, use a fake filesystem: `internal/fakefs`. For example, see `TestParseFileStatFailure` in `pkg/config`.
 - A test that starts a goroutine must stop it and wait for it in `t.Cleanup`, including on failure paths.
 - Tests don't match the text of error messages. They identify an error with `errors.Is` or `errors.AsType` when it has a value or a type to match, and otherwise check only that it isn't nil.
+  - One exception: `TestParseFile` checks that the message of a decoding error shows the file path and the offending line.
 - A test's logger is `slog.New(logger.NewTextHandler(t.Output(), slog.LevelDebug))`: it writes to the test's own output, and **panics if anything logs after the test has completed**. The `pkg/http` and `pkg/temporal` tests attach it to the context of the component under test (`logger.WithContext`), so that component must stop logging before the test returns.
 - The `pkg/http` tests call `server.run` with their own listener (or `newServer`, to check the server's own settings), and tests of time-based behavior run in a `synctest` bubble on the in-memory `pipeListener`, so they don't wait in real time.
 - Tests that need a Temporal server call `sharedDevServer(t)` (in `pkg/temporal`). It starts one server for the whole package on first use, skips the test under `-short`, and uses the `temporal` CLI if installed (the SDK downloads it otherwise). CI installs the latest CLI with `temporalio/setup-temporal`: the action is pinned, the CLI version isn't.
@@ -93,6 +100,7 @@ Rules for code that takes part in these flows:
 - Logging uses only `log/slog`, with attribute functions (e.g., `slog.String("key", val)`), never bare `"key", value` pairs, and with `snake_case` keys.
 - Suppressions need a specific rule and a reason: `//gosec:disable G304 // Reason.` or `//nolint:rule // Reason.`
 - Doc comments are full sentences that end with a period, and use doc links (`[pkg.Name]`). A link to a package that the file doesn't import needs the full import path.
+- Don't check or handle errors that are verifiably impossible to reach.
 - Avoid new dependencies unless they clearly earn their place.
 
 ## Known Temporary Gaps

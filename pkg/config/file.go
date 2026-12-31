@@ -1,4 +1,5 @@
-// Package config defines and parses the application's configuration details from a TOML file.
+// Package config parses the application's command-line flags,
+// and its configuration details from a TOML file.
 package config
 
 import (
@@ -44,12 +45,27 @@ type (
 // its path explicitly. Otherwise, this function returns an empty configuration.
 // Defaults and validation are implemented per package and applied afterwards.
 func ParseFile(path string, mustExist bool) (*Details, error) {
+	return parseFile(openFile, path, mustExist)
+}
+
+// openFile opens a file of the operating system for reading.
+func openFile(path string) (fs.File, error) {
+	f, err := os.Open(path) //gosec:disable G304 // Modifiable by design.
+	if err != nil {
+		return nil, err // Not "f": a nil [*os.File] in an [fs.File] isn't a nil [fs.File].
+	}
+	return f, nil
+}
+
+// parseFile implements [ParseFile] with the given function to open the file,
+// so that tests can simulate failures that are hard to reproduce with real files.
+func parseFile(open func(path string) (fs.File, error), path string, mustExist bool) (*Details, error) {
 	if path == "" {
 		return nil, errors.New("config file path can't be empty if specified") // [filepath.Clean] would turn it into ".".
 	}
 
 	path = filepath.Clean(path)
-	f, err := os.Open(path) //gosec:disable G304 // Modifiable by design.
+	f, err := open(path)
 	switch {
 	case !mustExist && errors.Is(err, os.ErrNotExist):
 		return &Details{}, nil // Rely only on default values.

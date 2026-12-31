@@ -23,6 +23,8 @@ const (
 
 	// LevelTrace is the level of noisy debug data. It's lower than [slog.LevelDebug],
 	// and like any such level, text logs name it "TRC" and JSON logs name it "TRACE".
+	// The --verbose flag relies on it being twice [slog.LevelDebug], so that passing
+	// the flag twice selects it (see [needful-t.ee/expeditor/pkg/config.ParseFlags]).
 	LevelTrace = slog.LevelDebug - 4
 )
 
