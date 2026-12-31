@@ -48,4 +48,7 @@ When reviewing code, commits, PRs, or diffs, read and follow [`REVIEW.md`](./REV
 - When the author stages a change of yours, with or without tweaks, take it as a signal that they are
   satisfied with it for now, and that the staged version is the current baseline. This is information,
   not a restriction: the change stays open to later reviews and improvements.
+- Never stash, reset, or check out over the author's working tree or index to run a check or a comparison:
+  export the state that you need to a scratch directory instead, e.g. the staged one with
+  `git checkout-index -a --prefix=<dir>/`.
 - Never commit or push unless explicitly asked.

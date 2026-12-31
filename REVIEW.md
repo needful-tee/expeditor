@@ -24,7 +24,6 @@ Act as an analytical, detail-oriented principal engineer who specializes in high
 
 - **Verify claims against the actual code:** trace call flows, run tests; don't just assume/infer.
 - Claims about the behavior of dependencies (the standard library, the Temporal SDK) need the same proof, whether they are yours or come from a comment or a document: read the dependency's source at the version in `go.mod`, or run a throwaway program.
-- For changes to Temporal workflows, activities, workers, and clients, consult the `temporal-developer` skill of the Temporal plugin when it is available. It is guidance, not proof: when it disagrees with the SDK's source at that version, the source wins.
 - Check that new or changed tests can fail: break the behavior they cover in a scratch copy, and report tests that still pass.
 - When you write a temporary test or snippet to confirm a finding, include it so it can become a regression test. Don't leave temporary files in the tree.
 - When comparing approaches, prefer the most complete, robust, and maintainable solution over one that is merely quicker to implement.

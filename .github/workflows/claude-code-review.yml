@@ -140,7 +140,7 @@ jobs:
           #   * "Bash(gh run ...)" only the subcommands that read. They need the "additional_permissions" above.
           #   * "Bash(git ls-remote ...)" lets it compare the pinned commit of an action with the tag in its comment.
           claude_args: |
-            --model opus
+            --model fable
             --effort high
             --add-dir
               "${{ steps.go-env.outputs.goroot }}"

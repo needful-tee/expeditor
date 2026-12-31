@@ -84,7 +84,7 @@ Rules for code that takes part in these flows:
 ## Testing
 
 - `cmd` and `internal` have no tests, and CI tests only `./pkg/...`. The tests of `pkg` cover the helpers in `internal` by using them.
-- To test filesystem failures that can happen but are hard to reproduce, use a fake filesystem: `internal/fakefs`. For example, see `TestParseFileStatFailure` in `pkg/config`.
+- To test file system failures that can happen but are hard to reproduce, use a fake file system: `internal/fakefs`. For example, see `TestParseFileStatFailure` in `pkg/config`.
 - A test that starts a goroutine must stop it and wait for it in `t.Cleanup`, including on failure paths.
 - Tests don't match the text of error messages. They identify an error with `errors.Is` or `errors.AsType` when it has a value or a type to match, and otherwise check only that it isn't nil.
   - One exception: `TestParseFile` checks that the message of a decoding error shows the file path and the offending line.
