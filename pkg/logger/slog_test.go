@@ -28,23 +28,29 @@ func TestInitSlogDefault(t *testing.T) {
 
 	tests := []struct {
 		name       string
-		debugLog   bool
+		level      slog.Level
 		structured bool
 		noColor    string
 	}{
-		{name: "text"},
-		{name: "text_debug", debugLog: true},
-		{name: "text_no_color", noColor: "1"},
-		{name: "json", structured: true},
-		{name: "json_debug", structured: true, debugLog: true},
-		{name: "json_no_color", structured: true, noColor: "1"},
+		{name: "text_error", level: slog.LevelError},
+		{name: "text_warn", level: slog.LevelWarn},
+		{name: "text_info", level: slog.LevelInfo},
+		{name: "text_debug", level: slog.LevelDebug},
+		{name: "text_trace", level: LevelTrace},
+		{name: "text_no_color", level: slog.LevelInfo, noColor: "1"},
+		{name: "json_error", level: slog.LevelError, structured: true},
+		{name: "json_warn", level: slog.LevelWarn, structured: true},
+		{name: "json_info", level: slog.LevelInfo, structured: true},
+		{name: "json_debug", level: slog.LevelDebug, structured: true},
+		{name: "json_trace", level: LevelTrace, structured: true},
+		{name: "json_no_color", level: slog.LevelInfo, structured: true, noColor: "1"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Setenv("NO_COLOR", tt.noColor)
 			stdout, stderr := redirectOutput(t)
 
-			InitSlogDefault(tt.debugLog, tt.structured, info)
+			InitSlogDefault(tt.level, tt.structured, info)
 			slog.Warn("test record "+clearScreen, slog.String("untrusted", "clear "+clearScreen))
 
 			// Text goes to STDOUT, and JSON goes to STDERR: never both.
@@ -56,17 +62,25 @@ func TestInitSlogDefault(t *testing.T) {
 				t.Errorf("output on the other stream = %q, want none", other)
 			}
 
-			// The build's versions are always logged, and its settings only at the debug level.
-			for _, want := range []string{info.GoVersion, info.Main.Version} {
-				if !strings.Contains(logs, want) {
-					t.Errorf("logs = %q, want them to contain %q", logs, want)
+			// The record of this test is a warning, the build's versions
+			// are an info record, and its settings are a debug record.
+			if got, want := strings.Contains(logs, "test record"), tt.level <= slog.LevelWarn; got != want {
+				t.Errorf("test record is logged = %t, want %t", got, want)
+			}
+			for _, version := range []string{info.GoVersion, info.Main.Version} {
+				if got, want := strings.Contains(logs, version), tt.level <= slog.LevelInfo; got != want {
+					t.Errorf("build version %q is logged = %t, want %t", version, got, want)
 				}
 			}
-			if got := strings.Contains(logs, info.Settings[0].Value); got != tt.debugLog {
-				t.Errorf("build settings are logged = %t, want %t", got, tt.debugLog)
+			if got, want := strings.Contains(logs, info.Settings[0].Value), tt.level <= slog.LevelDebug; got != want {
+				t.Errorf("build settings are logged = %t, want %t", got, want)
 			}
-			if got := slog.Default().Enabled(t.Context(), slog.LevelDebug); got != tt.debugLog {
-				t.Errorf("debug level is enabled = %t, want %t", got, tt.debugLog)
+
+			// The given level is the least severe one that the logger lets through.
+			for _, l := range []slog.Level{LevelTrace, slog.LevelDebug, slog.LevelInfo, slog.LevelWarn, slog.LevelError} {
+				if got, want := slog.Default().Enabled(t.Context(), l), l >= tt.level; got != want {
+					t.Errorf("level %v is enabled = %t, want %t", l, got, want)
+				}
 			}
 
 			// Text has colors only on a terminal, which the redirected STDOUT isn't, with or without NO_COLOR. JSON

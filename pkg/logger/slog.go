@@ -12,26 +12,19 @@ import (
 	"github.com/lmittmann/tint"
 )
 
-// InitSlogDefault initializes a new [slog.Logger] to act as the
-// process's [slog.Default], based on the given configuration flags.
-func InitSlogDefault(debugLog, structured bool, info *debug.BuildInfo) {
-	l := slog.LevelInfo
-	if debugLog {
-		l = slog.LevelDebug
-	}
-
+// InitSlogDefault initializes a new [slog.Logger] to act as the process's [slog.Default], based on
+// the given configuration flags. It drops the records that are less severe than the given level.
+func InitSlogDefault(minLevel slog.Level, structured bool, info *debug.BuildInfo) {
 	var h slog.Handler
 	if structured {
-		h = newJSONHandler(os.Stderr, l)
+		h = newJSONHandler(os.Stderr, minLevel)
 	} else {
-		h = NewTextHandler(os.Stdout, l)
+		h = NewTextHandler(os.Stdout, minLevel)
 	}
 
 	slog.SetDefault(slog.New(h))
 	slog.Info("build versions", slog.String("expeditor", info.Main.Version), slog.String("go", info.GoVersion))
-	if debugLog {
-		slog.Debug("build settings", buildAttrs(info)...)
-	}
+	slog.Debug("build settings", buildAttrs(info)...)
 }
 
 func buildAttrs(info *debug.BuildInfo) []any {

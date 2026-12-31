@@ -16,7 +16,7 @@
             "cwd": "${workspaceFolder}",
             "program": "cmd/expo",
             "args": [
-                "--debug"
+                "--verbose"
             ]
         }
     ]

@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"strconv"
+	"strings"
 	"syscall"
 	"testing"
 
@@ -55,6 +57,7 @@ func TestParseFile(t *testing.T) {
 		mustExist bool
 		want      *config.Details
 		wantErr   func(error) bool
+		wantLine  string // Offending line of "data", which the error's message shows with the path of "file".
 	}{
 		{
 			name: "optional_default_file_not_found",
@@ -104,22 +107,25 @@ func TestParseFile(t *testing.T) {
 			wantErr:   func(err error) bool { return err != nil },
 		},
 		{
-			name:    "invalid_file",
-			file:    "invalid.toml",
-			data:    "kaboom!",
-			wantErr: func(err error) bool { return errors.As(err, new(*toml.DecodeError)) },
+			name:     "invalid_file",
+			file:     "invalid.toml",
+			data:     "kaboom!",
+			wantErr:  func(err error) bool { return errors.As(err, new(*toml.DecodeError)) },
+			wantLine: "kaboom!",
 		},
 		{
-			name:    "unknown_field",
-			file:    "unknown.toml",
-			data:    "[temporal]\nkaboom = true\n",
-			wantErr: func(err error) bool { return errors.As(err, new(*toml.StrictMissingError)) },
+			name:     "unknown_field",
+			file:     "unknown.toml",
+			data:     "[temporal]\nkaboom = true\n",
+			wantErr:  func(err error) bool { return errors.As(err, new(*toml.StrictMissingError)) },
+			wantLine: "kaboom = true",
 		},
 		{
-			name:    "wrong_value_type",
-			file:    "wrong.toml",
-			data:    "[temporal]\naddress = 7233\n",
-			wantErr: func(err error) bool { return errors.As(err, new(*toml.DecodeError)) },
+			name:     "wrong_value_type",
+			file:     "wrong.toml",
+			data:     "[temporal]\naddress = 7233\n",
+			wantErr:  func(err error) bool { return errors.As(err, new(*toml.DecodeError)) },
+			wantLine: "address = 7233",
 		},
 		{
 			name: "valid_empty_file",
@@ -167,6 +173,15 @@ func TestParseFile(t *testing.T) {
 				t.Fatalf("ParseFile() error = %v, want nil", gotErr)
 			case tt.wantErr != nil && !tt.wantErr(gotErr):
 				t.Fatalf("ParseFile() error = %#v, which isn't the expected error", gotErr)
+			}
+
+			// A decoding error is the one whose text matters: it must show the user where the problem is.
+			if tt.wantLine != "" {
+				for _, want := range []string{strconv.Quote(tt.file), tt.wantLine} {
+					if msg := gotErr.Error(); !strings.Contains(msg, want) {
+						t.Errorf("ParseFile() error message = %q, want it to contain %q", msg, want)
+					}
+				}
 			}
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("ParseFile() = %+v, want %+v", got, tt.want)

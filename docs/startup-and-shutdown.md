@@ -29,7 +29,7 @@ flowchart TD
 ```
 
 1. **Initializations before logging:** Go build info, CLI flags, and the TOML configuration file. Errors go to STDERR as plain text (`Error: ...`), and the process exits with status 1, or with status 2 for bad flags or stray arguments.
-2. **Logging initialization:** from here on, errors are log records, so they honor the `--debug` and `--json` CLI flags.
+2. **Logging initialization:** from here on, errors are log records, so they honor the `--quiet`, `--verbose`, and `--json` CLI flags.
 3. **Signals:** the first SIGINT or SIGTERM cancels the root context. Every later step observes that context.
 4. **Temporal worker (`temporal.StartWorker`):** connects to the Temporal server, starts the worker, and returns. It doesn't retry: if the server is unreachable, the process exits with status 1, and its supervisor is expected to restart it.
 5. **HTTP webhook (`http.RunWebhook`):** starts the HTTP server, and blocks until a shutdown is requested or the server fails.
