@@ -17,7 +17,7 @@ Update this file in the same change that makes one of its statements wrong or st
 | Path | Role |
 | --- | --- |
 | `cmd/expo` | CLI entry point, process startup & shutdown, OS signal trapping |
-| `pkg/config` | Parsing of CLI flags and TOML config file,<br>defaults and validation live in each package's `CheckConfig` |
+| `pkg/config` | Parsing of CLI flags and the TOML config file; defaults and validation live in each package's `CheckConfig` |
 | `pkg/http` | HTTP server: event webhooks, OAuth redirects, and health probes |
 | `pkg/logger` | `slog` setup, customized handlers, and helper functions |
 | `pkg/temporal` | Temporal client and worker lifecycle |

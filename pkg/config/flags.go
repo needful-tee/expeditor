@@ -15,9 +15,9 @@ import (
 type Flags struct {
 	Version      bool
 	JSONLog      bool
-	MinLevel     slog.Level
+	MinLevel     slog.Level // From --quiet or --verbose: [slog.LevelInfo] if neither is set.
 	TOMLPath     string
-	ExplicitPath bool
+	ExplicitPath bool // The user specified TOMLPath, even if it's the default one, so that file must exist.
 }
 
 // ParseFlags parses the given command-line arguments, without the program's name. Its error is

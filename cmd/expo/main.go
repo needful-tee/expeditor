@@ -34,7 +34,7 @@ func main() {
 		fmt.Println(usage)
 		os.Exit(0)
 	case err != nil:
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(os.Stderr, "Error:", err)
 		fmt.Fprintln(os.Stderr, usage)
 		os.Exit(2) // Same as the exit status of the [flag] package for invalid flags.
 	case opts.Version:
