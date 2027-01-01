@@ -79,7 +79,6 @@ Rules for code that takes part in these flows:
 
 - Workers use Worker Versioning unless `no_version = true`, with auto-upgrade as the default behavior. [`docs/config/temporal.md`](./docs/config/temporal.md) has the deployment name, the build ID (`debug.BuildInfo.Main.Version` in the code), and the manual step that a versioned worker needs before it receives any tasks.
 - Workflow code must be deterministic. Changing a workflow that may have open executions requires a versioning strategy, not an in-place edit.
-- Before writing, changing, or reviewing workflows, activities, workers, or clients, consult the `temporal-developer` skill of the Temporal plugin when it is available. It is guidance, not proof: when it disagrees with the SDK's source at the version in `go.mod`, the source wins.
 
 ## Testing
 
@@ -102,6 +101,15 @@ Rules for code that takes part in these flows:
 - Doc comments are full sentences that end with a period, and use doc links (`[pkg.Name]`). A link to a package that the file doesn't import needs the full import path.
 - Don't check or handle errors that are verifiably impossible to reach.
 - Avoid new dependencies unless they clearly earn their place.
+
+## Agent Skills
+
+Before the work that a skill below covers, load it if your agent has it. If it doesn't, say so and continue with the vendor's documentation. A skill is guidance, not proof: when it disagrees with the source of a dependency at the version in `go.mod` (e.g., the Temporal SDK), the source wins.
+
+- Writing, changing, or reviewing Temporal workflows, activities, workers, or clients: Temporal's developer skill (`temporal-developer`).
+- Writing, changing, or reviewing Slack app code, such as API calls, Block Kit, or the app's manifest: Slack's developer skills (`slack-api`, `block-kit`, `slack-docs`).
+
+Claude Code gets these skills from the vendors' plugins, which prefix the names (e.g., `temporal:temporal-developer`, `slack:slack-api`). A plugin is enabled in two places: [`.claude/settings.json`](./.claude/settings.json) for local sessions, and the review workflow (`.github/workflows/claude-code-review.yml`) for PR reviews. Other agents (Copilot, Gemini, Antigravity) don't get these skills from this repository yet.
 
 ## Known Temporary Gaps
 

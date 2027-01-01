@@ -1,9 +1,17 @@
 {
   "enabledPlugins": {
     "gopls-lsp@claude-plugins-official": true,
+    "slack@slack": true,
     "temporal@temporal-marketplace": true
   },
   "extraKnownMarketplaces": {
+    "slack": {
+      "source": {
+        "source": "github",
+        "repo": "slackapi/slack-skills-plugin"
+      },
+      "autoUpdate": true
+    },
     "temporal-marketplace": {
       "source": {
         "source": "github",

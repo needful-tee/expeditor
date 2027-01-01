@@ -3,6 +3,7 @@
 /config/
 /expo
 
+/.claude-slack-plugin/
 /.claude-temporal-plugin/
 /dist/
 
