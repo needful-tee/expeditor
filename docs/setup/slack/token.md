@@ -1,6 +1,9 @@
-# Expeditor Setup - Slack App
+# Expeditor Setup - Slack Bot Token
 
-## Step 1: Create the App
+> [!NOTE]
+> Steps 1 and 2 are the same in the [OAuth](./oauth.md) mode.
+
+## Step 1: Create a Slack App
 
 <https://api.slack.com/apps?new_app=1> > From scratch > Paste a manifest > YAML:
 
@@ -98,16 +101,14 @@ Left Sidebar > Settings > Install App:
 
 ## Step 3: Expeditor Configuration
 
-Left Sidebar > Settings > Basic Information:
+Left Sidebar:
 
-- Client ID
-- Client secret _(click the "Show" button)_
-- Signing secret _(click the "Show" button)_
+- Settings > Basic Information > Signing Secret _(click the "Show" button)_
+- Features > OAuth & Permissions > Bot User OAuth Token _(click the "Copy" button)_
 
-Set these environment variables for `expo`, based on the Slack app details above:
+Set these environment variables, based on the Slack app details above:
 
-- `EXPO_SLACK_CLIENT_ID`
-- `EXPO_SLACK_CLIENT_SECRET`
+- `EXPO_SLACK_BOT_TOKEN`
 - `EXPO_SLACK_SIGNING_SECRET`
 
 Choose one of these two options:
@@ -134,17 +135,10 @@ Left Sidebar > Features > Slash Commands:
 - Request URL: `https://YOUR.SERVER.ADDRESS/webhook/slack`
 - Click the "Save" button
 
-Left Sidebar > Features > OAuth & Permissions:
-
-- Redirect URLs:
-  - Click the "Add New Redirect URL" button
-  - Enter the URL `https://YOUR.SERVER.ADDRESS/oauth/slack`, and click the "Add" button
-  - Click the "Save URLs" button
-
 > [!NOTE]
-> The last step below - setting the request URL of the Slack app's event subscriptions - requires `expo` to be properly configured (according to [step 3](#step-3-expeditor-configuration) and the OAuth redirect URL above) and running, in order to demonstrate to Slack that it can receive and respond correctly to a [`url_verification`](https://docs.slack.dev/reference/events/url_verification/) test event.
+> The last step below - setting the request URL of the Slack app's event subscriptions - requires `expo` to be properly configured (according to [step 3](#step-3-expeditor-configuration) above) and running, to demonstrate to Slack that you can receive and respond correctly to a [`url_verification`](https://docs.slack.dev/reference/events/url_verification/) test event.
 
-(Re)start `expo` for the new settings to take effect, and to retrieve an OAuth access token.
+(Re)start `expo` for the new settings to take effect.
 
 Left Sidebar > Features > Event Subscriptions:
 

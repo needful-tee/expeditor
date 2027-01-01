@@ -1,17 +1,21 @@
 package http
 
 import (
+	"context"
 	"errors"
 	"io"
 	"log/slog"
 	"mime"
 	"net/http"
 	"os"
-	"slices"
 
 	"github.com/lmittmann/tint"
 
+	"needful-t.ee/expeditor/pkg/bitbucket"
+	"needful-t.ee/expeditor/pkg/config"
+	"needful-t.ee/expeditor/pkg/github"
 	"needful-t.ee/expeditor/pkg/logger"
+	"needful-t.ee/expeditor/pkg/slack"
 )
 
 const (
@@ -19,58 +23,48 @@ const (
 	// despite https://docs.github.com/en/webhooks/webhook-events-and-payloads#payload-cap.
 	maxPayloadSize = 2_000_000 // 2 MB (2 MiB - 94.9 KiB).
 
-	// The longest part of an untrusted value (e.g., an HTTP header) that a log record includes, in bytes.
-	maxLoggedSize = 128
-
 	providerSlack     = "slack"
 	providerGitHub    = "github"
 	providerBitbucket = "bitbucket"
 )
 
-var supportedProviders = []string{providerBitbucket, providerGitHub, providerSlack}
+var dispatchHandlers = map[string]func(context.Context, http.Header, []byte) int{
+	providerBitbucket: bitbucket.DispatchWebhookEvent,
+	providerGitHub:    github.DispatchWebhookEvent,
+	providerSlack:     slack.DispatchWebhookEvent,
+}
 
-// serveDispatcher isn't implemented yet: it doesn't dispatch to Temporal. Additional feature ideas to consider:
-//   - Replace [WriteTimeout] with a round-trip timeout per provider (10s for GitHub, 3s for Slack).
-//   - Implement idempotency / protection against replay attacks, using the X-GitHub-Delivery header
-//     and https://hookdeck.com/webhooks/slack/guide-duplicates-ordering-retries-timeouts#duplicates.
-//
-// Once implemented, all event signatures will be verified cryptographically,
-// to reject fake requests, so using a hostless default address is safe.
 func (s *server) serveDispatcher(w http.ResponseWriter, r *http.Request) {
-	l := logger.FromContext(r.Context()).With(
-		slog.Int64("content_length", r.ContentLength),
-		slog.String("content_type", truncate(r.Header.Get("Content-Type"))),
-		slog.String("remote_addr", r.RemoteAddr),
-		slog.String("url_path", truncate(r.URL.EscapedPath())),
-	)
+	l := logger.FromContext(r.Context())
 	provider := r.PathValue("provider")
+	dispatch, found := dispatchHandlers[provider]
 	contentType := r.Header.Get("Content-Type")
 	mimeType, _, err := mime.ParseMediaType(contentType)
 
-	// Sanity checks.
+	// HTTP request sanity checks.
 	switch {
-	case !slices.Contains(supportedProviders, provider):
-		l.Warn("unknown provider in webhook URL path")
+	case !found:
+		warnWithExtraAttrs(l, r, "ignoring incoming HTTP request: unknown provider in webhook URL path")
 		http.NotFound(w, r)
 		return
 	case err != nil:
-		l.Warn("ignoring incoming HTTP request: invalid content type", tint.Err(err))
+		warnWithExtraAttrs(l.With(tint.Err(err)), r, "ignoring incoming HTTP request: invalid content type")
 		w.WriteHeader(http.StatusUnsupportedMediaType)
 		return
-	case mimeType != "application/json" && (mimeType != "application/x-www-form-urlencoded" || provider != providerSlack):
-		l.Warn("ignoring incoming HTTP request: unsupported content type")
+	case mimeType != "application/json" && (mimeType != "application/x-www-form-urlencoded" || provider == providerBitbucket):
+		warnWithExtraAttrs(l, r, "ignoring incoming HTTP request: unsupported content type")
 		w.WriteHeader(http.StatusUnsupportedMediaType)
 		return
 	case r.ContentLength > maxPayloadSize:
-		l.Warn("ignoring incoming HTTP request: too big")
+		warnWithExtraAttrs(l, r, "ignoring incoming HTTP request: too big")
 		w.WriteHeader(http.StatusRequestEntityTooLarge)
 		return
 	}
 
-	// Parse request body.
-	_, err = io.ReadAll(http.MaxBytesReader(w, r.Body, maxPayloadSize))
+	// Read the event payload from the HTTP request body.
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxPayloadSize))
 	if err != nil {
-		l.Warn("failed to read incoming HTTP request body", tint.Err(err))
+		warnWithExtraAttrs(l.With(tint.Err(err)), r, "failed to read incoming HTTP request body")
 		if _, tooLarge := errors.AsType[*http.MaxBytesError](err); tooLarge {
 			w.WriteHeader(http.StatusRequestEntityTooLarge)
 			return
@@ -83,11 +77,17 @@ func (s *server) serveDispatcher(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.WriteHeader(http.StatusNotImplemented)
+	// Dispatch the event (i.e. start a Temporal workflow), if it's valid, based on its provider and type.
+	l = l.With(slog.String("connection", "webhook"), slog.String("provider", provider))
+	ctx := logger.WithContext(context.WithoutCancel(r.Context()), l)
+	w.WriteHeader(dispatch(ctx, r.Header, body))
 }
 
-// truncate returns the part of an untrusted value that is safe to log: a client
-// controls the value's size, up to the limit of all the request's headers (1 MB).
-func truncate(s string) string {
-	return s[:min(len(s), maxLoggedSize)]
+func warnWithExtraAttrs(l *slog.Logger, r *http.Request, msg string) {
+	l.Warn(msg,
+		slog.Int64("content_length", r.ContentLength),
+		slog.String("content_type", config.Sanitize(r.Header.Get("Content-Type"))),
+		slog.String("remote_addr", r.RemoteAddr),
+		slog.String("url_path", config.Sanitize(r.URL.EscapedPath())),
+	)
 }

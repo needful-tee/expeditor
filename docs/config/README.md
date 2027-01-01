@@ -20,7 +20,11 @@ Expeditor recognizes the following sections. They are all optional, and each one
 - Relative file paths in values (e.g., `tls_cert_file`) are relative to the working directory of the process, not to the configuration file
 - The file is read once, when the process starts. Restart the process to apply changes
 
-## Examples
+## Environment Variables
+
+Secrets and credentials are not stored in the TOML configuration file. They are set as [environment variables](./env-vars.md) of the `expo` process.
+
+## TOML Examples
 
 Local development, with a Temporal dev server on the same host:
 
