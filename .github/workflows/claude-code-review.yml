@@ -61,6 +61,14 @@ jobs:
           echo "goroot=$(go env GOROOT)" >> "$GITHUB_OUTPUT"
           echo "gomodcache=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
 
+      - name: Check out Slack Claude plugin
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: slackapi/slack-skills-plugin
+          ref: 195a6731d697e1c34f0db34e2cc679e101df9c1b # v1.9.2 (not updated by Dependabot)
+          path: .claude-slack-plugin
+          persist-credentials: false
+
       - name: Set up Temporal CLI
         uses: temporalio/setup-temporal@84b349ed84dcd8e39888d0de0bfa01b3b897dc1d # main
       - name: Check out Temporal Claude plugin
@@ -98,9 +106,11 @@ jobs:
 
           plugin_marketplaces: |
             https://github.com/anthropics/claude-plugins-official.git
+            ./.claude-slack-plugin
             ./.claude-temporal-plugin
           plugins: |
             gopls-lsp@claude-plugins-official
+            slack@slack
             temporal@temporal-marketplace
 
           prompt: |
@@ -119,6 +129,8 @@ jobs:
             - A language server for Go, through the LSP tool: use it to trace callers and types.
             - The sources of the standard library and the dependencies, readable in place:
               `go env GOROOT GOMODCACHE`.
+            - The skills of the Slack plugin (e.g., `slack-api`, `slack-docs`), but not the tools of
+              its MCP server: this job isn't signed in to a Slack workspace.
             - The skills of the Temporal plugin (e.g., `temporal-developer`), and the `temporal` CLI
               with its dev server.
             - Not `golangci-lint`: CI runs it, see `CLAUDE.md`.
