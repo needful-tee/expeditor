@@ -13,7 +13,7 @@ Make Expeditor's webhook reachable over HTTPS: set up [HTTP tunneling](./http-tu
     ❌ Requires a one-time interactive authorization.
 
   - **Using a static [bot token](./slack/token.md):**  
-    ✅ No OAuth authorization flow.  
+    ✅ Simpler: no OAuth authorization flow.  
     ❌ A long-lived token in the environment: easier to compromise, harder to replace.
 
 - Review the [permissions](./slack/permissions.md) that the Slack app requires.

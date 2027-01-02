@@ -23,12 +23,12 @@ const (
 	// despite https://docs.github.com/en/webhooks/webhook-events-and-payloads#payload-cap.
 	maxPayloadSize = 2_000_000 // 2 MB (2 MiB - 94.9 KiB).
 
+	mimeTypeJSON    = "application/json"
+	mimeTypeWebForm = "application/x-www-form-urlencoded"
+
 	providerSlack     = "slack"
 	providerGitHub    = "github"
 	providerBitbucket = "bitbucket"
-
-	mimeTypeJSON    = "application/json"
-	mimeTypeWebForm = "application/x-www-form-urlencoded"
 )
 
 var dispatchHandlers = map[string]func(context.Context, http.Header, []byte) int{
@@ -89,8 +89,8 @@ func (s *server) serveDispatcher(w http.ResponseWriter, r *http.Request) {
 		slog.String("remote_addr", r.RemoteAddr),
 	)
 	// The event was received in whole, so a client that disconnects now must not stop its dispatching: this
-	// context drops the request's cancellation. It also drops the server's shutdown signal and any deadline, so
-	// the call to Temporal will need a timeout of its own, or it could hold a shutdown for its whole grace period.
+	// context drops the request's cancellation. That includes the one at the end of a shutdown's grace period,
+	// so the call to Temporal will need a timeout of its own, or it could keep running after the server stopped.
 	ctx := logger.WithContext(context.WithoutCancel(r.Context()), l)
 	w.WriteHeader(dispatch(ctx, r.Header, body))
 }

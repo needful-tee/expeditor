@@ -342,8 +342,8 @@ func TestServerServeDispatcherContext(t *testing.T) {
 		t.Fatalf("failed to decode the log record %q: %v", logs.String(), err)
 	}
 	// The remote address is the one that [httptest.NewRequestWithContext] gives every request.
-	want := map[string]string{"connection": "webhook", "provider": "github", "remote_addr": "192.0.2.1:1234"}
-	for attr, want := range want {
+	wantAttrs := map[string]string{"connection": "webhook", "provider": "github", "remote_addr": "192.0.2.1:1234"}
+	for attr, want := range wantAttrs {
 		if got := record[attr]; got != want {
 			t.Errorf("log record attribute %q = %v, want %q", attr, got, want)
 		}
