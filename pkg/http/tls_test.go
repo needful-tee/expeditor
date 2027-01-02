@@ -184,8 +184,6 @@ func TestProtocols(t *testing.T) {
 	}
 }
 
-// writeKeyPair writes the given certificate and its private key to PEM files
-// in a temporary directory, like the ones that the configuration refers to.
 func writeKeyPair(t *testing.T, cert *tls.Certificate) (certFile, keyFile string) {
 	t.Helper()
 

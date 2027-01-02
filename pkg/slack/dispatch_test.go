@@ -32,8 +32,8 @@ const (
 // docTime is the time at which Slack sent its example request.
 var docTime = time.Unix(1531420618, 0)
 
-// TestMain replaces the signing secret, which the package reads from its environment
-// when it's initialized, so the tests don't depend on the environment that they run in.
+// TestMain replaces the signing secret, which the package reads from its environment when it's initialized, so the
+// tests don't depend on the environment that they run in.
 func TestMain(m *testing.M) {
 	secret = []byte(docSecret)
 	m.Run()
@@ -161,11 +161,11 @@ func TestDispatchWebhookEvent(t *testing.T) {
 	}
 }
 
-// TestDispatchWebhookEventWithoutSecret checks that the function rejects a request when the secret isn't set,
-// even though its signature is valid: an empty secret is a key that anyone can sign a request with.
+// TestDispatchWebhookEventWithoutSecret checks that the function rejects a request when the secret isn't set, even
+// though its signature is valid: an empty secret is a key that anyone can sign a request with.
 //
-// It replaces the package's secret, so it isn't parallel: it restores the
-// secret before the parallel tests continue, so they never see the change.
+// It replaces the package's secret, so it isn't parallel: it restores the secret before the parallel tests continue,
+// so they never see the change.
 func TestDispatchWebhookEventWithoutSecret(t *testing.T) { //nolint:paralleltest // Replaces package-level variable.
 	configured := secret
 	t.Cleanup(func() { secret = configured })
@@ -183,9 +183,9 @@ func TestDispatchWebhookEventWithoutSecret(t *testing.T) { //nolint:paralleltest
 	}
 }
 
-// TestDispatchWebhookEventLogs checks that the size of the logs doesn't
-// depend on the size of the headers, which the sender of a request controls.
-func TestDispatchWebhookEventLogs(t *testing.T) {
+// TestDispatchWebhookEventLogSize checks that the size of the logs doesn't depend on the size of the headers,
+// which the sender of a request controls.
+func TestDispatchWebhookEventLogSize(t *testing.T) {
 	t.Parallel()
 
 	const maxLogSize = 1024 // More than enough for a record with truncated values.

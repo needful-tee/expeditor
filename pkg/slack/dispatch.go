@@ -32,12 +32,12 @@ var secret = []byte(os.Getenv("EXPO_SLACK_SIGNING_SECRET"))
 // errStale is the error of [checkTimestamp] for a timestamp that is too far from the current time.
 var errStale = errors.New("stale timestamp")
 
-// DispatchWebhookEvent starts Temporal workflows to handle incoming events, after verifying their timestamp
-// and signature headers. The content type header has already been validated prior to calling this function.
+// DispatchWebhookEvent starts Temporal workflows to handle incoming events, after verifying their timestamp and
+// signature headers. The content type header has already been validated prior to calling this function.
 //
-// This function returns as soon as the workflow has been scheduled, it does not wait for it to complete.
-// It returns to the third-party caller an HTTP status code that indicates the verification and dispatching results.
-// Dispatching is idempotent, since our Temporal workflow ID is based on the Slack event's unique ID across attempts.
+// This function returns as soon as the workflow has been scheduled, it does not wait for it to complete. It returns to
+// the third-party caller an HTTP status code that indicates the verification and dispatching results. Dispatching is
+// idempotent, since our Temporal workflow ID is based on the Slack event's unique ID across attempts.
 func DispatchWebhookEvent(ctx context.Context, h http.Header, payload []byte) int {
 	l := logger.FromContext(ctx)
 	if len(secret) == 0 {
@@ -74,10 +74,10 @@ func DispatchWebhookEvent(ctx context.Context, h http.Header, payload []byte) in
 	return http.StatusNotImplemented // Actual Temporal logic not implemented yet.
 }
 
-// checkTimestamp checks the value of a request's timestamp header: the time when Slack sent the request,
-// in seconds since the Unix epoch. It returns the request's age at the given time, which is negative when the
-// sender's clock is ahead of ours, and [errStale] with it if the two clocks are more than [maxDifference] apart.
-// An age that a [time.Duration] can't hold is its largest or smallest value instead, and is stale either way.
+// checkTimestamp checks the value of a request's timestamp header: the time when Slack sent the request, in seconds
+// since the Unix epoch. It returns the request's age at the given time, which is negative when the sender's clock is
+// ahead of ours, and [errStale] with it if the two clocks are more than [maxDifference] apart. An age that a
+// [time.Duration] can't hold is its largest or smallest value instead, and is stale either way.
 func checkTimestamp(ts string, now time.Time) (time.Duration, error) {
 	secs, err := strconv.ParseInt(ts, 10, 64)
 	if err != nil {
@@ -91,8 +91,8 @@ func checkTimestamp(ts string, now time.Time) (time.Duration, error) {
 	return age, nil
 }
 
-// verifySignature implements https://docs.slack.dev/authentication/verifying-requests-from-slack/.
-// Note that writing to the hash can never fail, based on the behavior of https://pkg.go.dev/hash#Hash.
+// verifySignature implements https://docs.slack.dev/authentication/verifying-requests-from-slack/. Note that writing
+// to the hash can never fail, based on the behavior of https://pkg.go.dev/hash#Hash.
 func verifySignature(timestamp string, payload, got []byte) bool {
 	mac := hmac.New(sha256.New, secret)
 	_, _ = fmt.Fprintf(mac, "v0:%s:", timestamp)

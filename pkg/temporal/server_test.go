@@ -27,8 +27,8 @@ var (
 	errDevServer  error
 )
 
-// TestMain closes the client of the shared Temporal dev server and stops
-// the server after all the tests are done, if any of them started it.
+// TestMain closes the client of the shared Temporal dev server and stops the server after all the tests are done, in
+// case any of them started it.
 func TestMain(m *testing.M) {
 	code := m.Run()
 
@@ -43,11 +43,12 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// sharedDevServer returns a local Temporal dev server which is shared by all the tests in this
-// package: the first test that needs it starts it, and [TestMain] stops it. It uses the Temporal
-// CLI if it's installed, otherwise the Temporal SDK downloads (and caches) it. Short tests skip it.
-// Tests should use task queue names that are unique per run (e.g., [testing.T.Name] with a random
-// suffix) to stay isolated: the server keeps state between runs, e.g., with "go test -count=2".
+// sharedDevServer returns a local Temporal dev server which is shared by all the tests in this package.
+//
+// The first test that needs it starts it, and [TestMain] stops it. With "go test -short", the tests that need it are
+// skipped. If the Temporal CLI is installed, it starts the server, otherwise the Temporal SDK downloads (and caches)
+// it first. Tests should use task queue names that are unique per run (e.g., [testing.T.Name] with a random suffix) to
+// stay isolated: the server keeps state between runs, e.g., with "go test -count=2".
 func sharedDevServer(t *testing.T) *testsuite.DevServer {
 	t.Helper()
 	if testing.Short() {

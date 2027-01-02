@@ -16,8 +16,8 @@ const (
 	DefaultTaskQueue = "expeditor"
 )
 
-// CheckConfig validates the configuration details which are relevant to this package.
-// It may set default values for missing fields, and return an error for invalid values.
+// CheckConfig validates the configuration details which are relevant to this package. It may set default values for
+// missing fields, and return an error for invalid values.
 func CheckConfig(cfg *config.Details) error {
 	if cfg.Temporal.Address == "" {
 		cfg.Temporal.Address = DefaultAddress

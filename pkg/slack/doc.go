@@ -1,5 +1,5 @@
-// Package slack handles Slack's [Events API], [interaction payloads],
-// and [slash commands], over [HTTP webhooks and Socket Mode].
+// Package slack handles Slack's [Events API], [interaction payloads], and [slash commands], over
+// [HTTP webhooks and Socket Mode].
 //
 // See Also:
 //   - https://hookdeck.com/webhooks/slack

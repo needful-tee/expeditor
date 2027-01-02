@@ -10,8 +10,8 @@ import (
 	"needful-t.ee/expeditor/pkg/config"
 )
 
-// serverTLSConfig loads the TLS certificate and private key of the HTTP webhook from the configured files.
-// It returns nil without an error when neither is configured, i.e. for a server without TLS.
+// serverTLSConfig loads the TLS certificate and private key of the HTTP webhook from the configured files. It returns
+// nil without an error when neither is configured, i.e. for a server without TLS.
 func serverTLSConfig(cfg *config.Details) (*tls.Config, error) {
 	certs, err := loadKeyPair(cfg.Webhook.TLSCertFile, cfg.Webhook.TLSKeyFile, "webhook")
 	if err != nil {
@@ -25,8 +25,8 @@ func serverTLSConfig(cfg *config.Details) (*tls.Config, error) {
 	return &tls.Config{Certificates: certs, MinVersion: tls.VersionTLS13}, nil
 }
 
-// loadKeyPair reads and parses a PEM-encoded certificate and its private key from the given paths. It returns
-// nil without an error when both paths are empty. [CheckConfig] rejects a configuration with only one of them.
+// loadKeyPair reads and parses a PEM-encoded certificate and its private key from the given paths. It returns nil
+// without an error when both paths are empty. [CheckConfig] rejects a configuration with only one of them.
 func loadKeyPair(certPath, keyPath, description string) ([]tls.Certificate, error) {
 	if certPath == "" && keyPath == "" {
 		return nil, nil
@@ -62,10 +62,10 @@ func loadPEMFile(path, description string) ([]byte, error) {
 	return data, nil
 }
 
-// protocols returns the set of HTTP protocols that the HTTP webhook accepts. Nil means the defaults of
-// [http.Server]: HTTP/1.1, and also HTTP/2 when TLS is configured. With h2c, the server also accepts
-// HTTP/2 over cleartext TCP from clients that start with it ("prior knowledge", RFC 9113 section 3.3).
-// It doesn't support upgrading an HTTP/1.1 connection (the "Upgrade: h2c" header), which is deprecated.
+// protocols returns the set of HTTP protocols that the HTTP webhook accepts. Nil means the defaults of [http.Server]:
+// HTTP/1.1, and also HTTP/2 when TLS is configured. With h2c, the server also accepts HTTP/2 over cleartext TCP from
+// clients that start with it ("prior knowledge", RFC 9113 section 3.3). It doesn't support upgrading an HTTP/1.1
+// connection (the "Upgrade: h2c" header), which is deprecated.
 func protocols(cfg *config.Details) *http.Protocols {
 	if !cfg.Webhook.H2C {
 		return nil

@@ -1,5 +1,5 @@
-// Expeditor ("expo") unifies Source Code Management (SCM), instant messaging,
-// and AI platforms to accelerate code reviews and shorten time-to-merge.
+// Expeditor ("expo") unifies Source Code Management (SCM), instant messaging, and AI platforms to accelerate code
+// reviews and shorten time-to-merge.
 package main
 
 import (
@@ -83,9 +83,9 @@ func main() {
 }
 
 // waitForInterrupt intercepts SIGINT and SIGTERM signals from the OS: the first one cancels the given
-// [context.Context], with the signal as its cause, which starts a graceful shutdown. Once that context
-// is done, for this or any other reason (a fatal error in the Temporal worker, a failure of the HTTP webhook),
-// both signals get their default behavior back: a signal during a shutdown terminates the process immediately.
+// [context.Context], with the signal as its cause, which starts a graceful shutdown. Once that context is done, for
+// this or any other reason (a fatal error in the Temporal worker, a failure of the HTTP webhook), both signals get
+// their default behavior back: a signal during a shutdown terminates the process immediately.
 func waitForInterrupt(ctx context.Context, cancel context.CancelCauseFunc) {
 	trap := make(chan os.Signal, 1)
 	signal.Notify(trap, syscall.SIGINT, syscall.SIGTERM)

@@ -32,9 +32,9 @@ const (
 // realHandlers is a copy of [dispatchHandlers] as this package defines it, before [TestMain] replaces its entries.
 var realHandlers = maps.Clone(dispatchHandlers)
 
-// TestMain replaces the providers in [dispatchHandlers] with stand-ins. The real ones reject every request
-// unless their secret was in the environment when the process started, which the tests of this package
-// can't arrange. Their own packages test them, and [TestDispatchHandlers] checks their entries.
+// TestMain replaces the providers in [dispatchHandlers] with stand-ins. The real ones reject every request unless
+// their secret was in the environment when the process started, which the tests of this package can't arrange.
+// Their own packages test them, and [TestDispatchHandlers] checks their entries.
 func TestMain(m *testing.M) {
 	for provider := range dispatchHandlers {
 		dispatchHandlers[provider] = standIn(provider)
@@ -42,8 +42,8 @@ func TestMain(m *testing.M) {
 	m.Run()
 }
 
-// dispatched records what a stand-in provider received from the handler under test. A test that
-// needs it attaches one to the context of its request, and may set the stand-in's response in it.
+// dispatched records what a stand-in provider received from the handler under test. A test that needs it attaches one
+// to the context of its request, and may set the stand-in's response in it.
 type dispatched struct {
 	status int // The stand-in's response. The default is that of the real providers: 501 Not Implemented.
 
@@ -57,8 +57,8 @@ type dispatched struct {
 
 type dispatchedKey struct{}
 
-// standIn returns a function to dispatch the events of the given provider, in place of the
-// one in the provider's package. It accepts every request, and records it when the test asks.
+// standIn returns a function to dispatch the events of the given provider, in place of the one in the provider's
+// package. It accepts every request, and records it when the test asks.
 func standIn(provider string) func(context.Context, http.Header, []byte) int {
 	return func(ctx context.Context, h http.Header, body []byte) int {
 		d, ok := ctx.Value(dispatchedKey{}).(*dispatched)
@@ -81,8 +81,8 @@ func (zeros) Read(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// TestDispatchHandlers checks the entries of [dispatchHandlers] that [TestMain] replaces: the function
-// of each provider is the DispatchWebhookEvent function of the package that is named after the provider.
+// TestDispatchHandlers checks the entries of [dispatchHandlers] that [TestMain] replaces: the function of each
+// provider is the DispatchWebhookEvent function of the package that is named after the provider.
 func TestDispatchHandlers(t *testing.T) {
 	t.Parallel()
 
@@ -94,9 +94,9 @@ func TestDispatchHandlers(t *testing.T) {
 	}
 }
 
-// TestServerServeDispatcher checks which event notifications the handler passes to the function of their
-// provider, that this function gets all the headers and the whole body (a provider verifies a signature
-// of the body, and the headers carry it), and that the function's result is the status of the response.
+// TestServerServeDispatcher checks which event notifications the handler passes to the function of their provider,
+// that this function gets all the headers and the whole body (a provider verifies a signature of the body, and the
+// headers carry it), and that the function's result is the status of the response.
 func TestServerServeDispatcher(t *testing.T) {
 	t.Parallel()
 
@@ -311,9 +311,9 @@ func TestServerServeDispatcher(t *testing.T) {
 }
 
 // TestServerServeDispatcherContext checks the context that the handler passes to the function of a provider.
-// A client that disconnects cancels the context of its request, which must not stop the dispatching of an
-// event that the handler already received in whole. The logger in the context identifies the provider
-// and the sender, because the records of the provider's package don't.
+// A client that disconnects cancels the context of its request, which must not stop the dispatching of an event
+// that the handler already received in whole. The logger in the context identifies the provider and the sender,
+// because the records of the provider's package don't.
 func TestServerServeDispatcherContext(t *testing.T) {
 	t.Parallel()
 
@@ -350,10 +350,10 @@ func TestServerServeDispatcherContext(t *testing.T) {
 	}
 }
 
-// TestServerServeDispatcherLogs checks what the handler logs about a request that it rejects, for each reason
-// to reject one: a single record, with the error if there is one. A client controls the size of the request's
-// headers and path, so the record includes only the start of the content type and the path ([config.Sanitize]).
-// The path is logged without decoding, so it can't contain control characters.
+// TestServerServeDispatcherLogs checks what the handler logs about a request that it rejects, for each reason to
+// reject one: a single record, with the error if there is one. A client controls the size of the request's headers and
+// path, so the record includes only the start of the content type and the path ([config.Sanitize]). The path is logged
+// without decoding, so it can't contain control characters.
 func TestServerServeDispatcherLogs(t *testing.T) {
 	t.Parallel()
 

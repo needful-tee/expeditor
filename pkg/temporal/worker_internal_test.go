@@ -6,9 +6,9 @@ import (
 	"time"
 )
 
-// TestShutdownBudget checks that the expected worst case of stopping a worker fits the time that
-// Kubernetes allows by default between SIGTERM and SIGKILL. This is a guideline, not a guarantee:
-// the "Timeouts" section in docs/startup-and-shutdown.md explains what the expected worst case counts.
+// TestShutdownBudget checks that the expected worst case of stopping a worker fits the time that Kubernetes allows by
+// default between SIGTERM and SIGKILL. This is a guideline, not a guarantee: the "Timeouts" section in
+// docs/startup-and-shutdown.md explains what the expected worst case counts.
 func TestShutdownBudget(t *testing.T) {
 	t.Parallel()
 
@@ -21,8 +21,8 @@ func TestShutdownBudget(t *testing.T) {
 	}
 }
 
-// The Temporal SDK reports a fatal worker error only after two minutes of failed polls, which is too
-// slow for a test with a real server. So this test calls the function that the SDK would call instead.
+// The Temporal SDK reports a fatal worker error only after two minutes of failed polls, which is too slow for a test
+// with a real server. So this test calls the function that the SDK would call instead.
 func TestWorkerFatalError(t *testing.T) {
 	t.Parallel()
 

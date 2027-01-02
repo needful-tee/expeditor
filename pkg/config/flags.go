@@ -20,9 +20,9 @@ type Flags struct {
 	ExplicitPath bool // The user specified TOMLPath, even if it's the default one, so that file must exist.
 }
 
-// ParseFlags parses the given command-line arguments, without the program's name. Its error is
-// [flag.ErrHelp] when they ask for help. It doesn't print anything and doesn't exit: its caller does
-// that for [Flags.Version] and for an error, with the text of [Usage] unless it prints the version.
+// ParseFlags parses the given command-line arguments, without the program's name. Its error is [flag.ErrHelp] when
+// they ask for help. It doesn't print anything and doesn't exit: its caller does that for [Flags.Version] and for an
+// error, with the text of [Usage] unless it prints the version.
 func ParseFlags(args []string) (Flags, error) {
 	var parsed Flags
 	var quiet, verbose slog.Level
@@ -53,17 +53,17 @@ func ParseFlags(args []string) (Flags, error) {
 	return parsed, nil
 }
 
-// Usage returns the command-line usage text of the program with the given name.
-// It's nicer than the default text of the [flag] package.
+// Usage returns the command-line usage text of the program with the given name. It's nicer than the default text of
+// the [flag] package.
 func Usage(program string) string {
 	_, opts := defineFlags(new(Flags), new(slog.Level), new(slog.Level))
 	return fmt.Sprintf("\nExpeditor\n\nUSAGE:\n   %s [OPTIONS]\n\nOPTIONS:\n%s", program, opts)
 }
 
-// defineFlags returns a new [flag.FlagSet] that stores the values of its flags in the given variables,
-// and the lines that describe them in the usage text. That text is custom, so each flag needs three
-// things here: its long form, its short form, and its line in the text. The --quiet and --verbose
-// flags store the sums of the levels that they add to [slog.LevelInfo], which is 0.
+// defineFlags returns a new [flag.FlagSet] that stores the values of its flags in the given variables, and the lines
+// that describe them in the usage text. That text is custom, so each flag needs three things here: its long form, its
+// short form, and its line in the text. The --quiet and --verbose flags store the sums of the levels that they add to
+// [slog.LevelInfo], which is 0.
 func defineFlags(parsed *Flags, quiet, verbose *slog.Level) (*flag.FlagSet, string) {
 	var opts strings.Builder
 	fs := flag.NewFlagSet("", flag.ContinueOnError)
@@ -88,15 +88,15 @@ func defineFlags(parsed *Flags, quiet, verbose *slog.Level) (*flag.FlagSet, stri
 	// can't repeat a flag in one argument, so "-qq" and "-vv" are flags of their own.
 	usage = "Log warning-level messages and above, or only errors with -qq (default: info level)"
 	fmt.Fprintf(&opts, "   --quiet, -q    %s\n", usage)
-	fs.BoolFunc("quiet", usage, addLevel(quiet, slog.LevelWarn))
-	fs.BoolFunc("q", usage, addLevel(quiet, slog.LevelWarn))
-	fs.BoolFunc("qq", usage, addLevel(quiet, slog.LevelError))
+	fs.BoolFunc("quiet", usage, adjustLevel(quiet, slog.LevelWarn))
+	fs.BoolFunc("q", usage, adjustLevel(quiet, slog.LevelWarn))
+	fs.BoolFunc("qq", usage, adjustLevel(quiet, slog.LevelError))
 
 	usage = "Log debug-level messages and above, or trace-level and above with -vv"
 	fmt.Fprintf(&opts, "   --verbose, -v  %s\n\n", usage)
-	fs.BoolFunc("verbose", usage, addLevel(verbose, slog.LevelDebug))
-	fs.BoolFunc("v", usage, addLevel(verbose, slog.LevelDebug))
-	fs.BoolFunc("vv", usage, addLevel(verbose, logger.LevelTrace))
+	fs.BoolFunc("verbose", usage, adjustLevel(verbose, slog.LevelDebug))
+	fs.BoolFunc("v", usage, adjustLevel(verbose, slog.LevelDebug))
+	fs.BoolFunc("vv", usage, adjustLevel(verbose, logger.LevelTrace))
 
 	usage = fmt.Sprintf(`Relative/absolute path to a TOML file (default: %q, if it exists)`, DefaultFilePath)
 	fmt.Fprintf(&opts, "   --config, -c   %s\n", usage)
@@ -106,13 +106,13 @@ func defineFlags(parsed *Flags, quiet, verbose *slog.Level) (*flag.FlagSet, stri
 	return fs, opts.String()
 }
 
-// addLevel returns the function of a flag that takes no value, and adds the given
-// level to the given sum each time it's set, so the flag may be repeated.
-func addLevel(sum *slog.Level, l slog.Level) func(string) error {
+// adjustLevel returns a function for a boolean flag that may be repeated: each occurrence adds the given level to the
+// given sum, which moves the logging level away from the default. A value other than "true" is an error.
+func adjustLevel(sum *slog.Level, l slog.Level) func(string) error {
 	return func(value string) error {
 		// The [flag] package passes "true" for a flag without a value, so "-v=true" passes for "-v".
 		if value != "true" {
-			return errors.New("this flag takes no value")
+			return errors.New("this flag doesn't take a value")
 		}
 		*sum += l
 		return nil

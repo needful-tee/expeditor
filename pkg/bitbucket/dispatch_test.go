@@ -22,8 +22,8 @@ const (
 	docSignature = "sha256=a4771c39fbe90f317c7824e83ddef3caae9cb3d976c214ace1f2937e133263c9"
 )
 
-// TestMain replaces the webhook secret, which the package reads from its environment
-// when it's initialized, so the tests don't depend on the environment that they run in.
+// TestMain replaces the webhook secret, which the package reads from its environment when it's initialized, so the
+// tests don't depend on the environment that they run in.
 func TestMain(m *testing.M) {
 	secret = []byte(docSecret)
 	m.Run()
@@ -35,8 +35,8 @@ func sign(key, payload string) string {
 	return "sha256=" + hex.EncodeToString(mac.Sum(nil))
 }
 
-// TestDispatchWebhookEvent doesn't check the signature's format: it's the
-// same as GitHub's, and the tests of [github.VerifySignature] cover it.
+// TestDispatchWebhookEvent doesn't check the signature's format: it's the same as GitHub's, and the tests of
+// [github.VerifySignature] cover it.
 func TestDispatchWebhookEvent(t *testing.T) {
 	t.Parallel()
 
@@ -81,11 +81,11 @@ func TestDispatchWebhookEvent(t *testing.T) {
 	}
 }
 
-// TestDispatchWebhookEventWithoutSecret checks that the function rejects a delivery when the secret isn't set,
-// even though its signature is valid: an empty secret is a key that anyone can sign a delivery with.
+// TestDispatchWebhookEventWithoutSecret checks that the function rejects a delivery when the secret isn't set, even
+// though its signature is valid: an empty secret is a key that anyone can sign a delivery with.
 //
-// It replaces the package's secret, so it isn't parallel: it restores the
-// secret before the parallel tests continue, so they never see the change.
+// It replaces the package's secret, so it isn't parallel: it restores the secret before the parallel tests continue,
+// so they never see the change.
 func TestDispatchWebhookEventWithoutSecret(t *testing.T) { //nolint:paralleltest // Replaces package-level variable.
 	configured := secret
 	t.Cleanup(func() { secret = configured })
@@ -100,9 +100,9 @@ func TestDispatchWebhookEventWithoutSecret(t *testing.T) { //nolint:paralleltest
 	}
 }
 
-// TestDispatchWebhookEventLogs checks that the size of the logs doesn't depend on the size of the headers.
+// TestDispatchWebhookEventLogSize checks that the size of the logs doesn't depend on the size of the headers.
 // The signature doesn't cover them, so their sender controls them even in a delivery with a valid signature.
-func TestDispatchWebhookEventLogs(t *testing.T) {
+func TestDispatchWebhookEventLogSize(t *testing.T) {
 	t.Parallel()
 
 	const maxLogSize = 1024 // More than enough for a record with truncated values.

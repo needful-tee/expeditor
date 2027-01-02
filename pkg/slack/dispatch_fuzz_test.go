@@ -7,10 +7,10 @@ import (
 	"time"
 )
 
-// FuzzCheckTimestamp checks the function on any header value and at any time, against the same check in
-// arbitrary precision: a timestamp is acceptable only if it's a whole number of seconds that fits in 64 bits,
-// and no more than [maxDifference] away from the current time. The function computes with times and durations,
-// which wrap around or saturate at their limits, so a timestamp near them must not look like a recent one.
+// FuzzCheckTimestamp checks the function on any header value and at any time, against the same check in arbitrary
+// precision: a timestamp is acceptable only if it's a whole number of seconds that fits in 64 bits, and no more than
+// [maxDifference] away from the current time. The function computes with times and durations, which wrap around or
+// saturate at their limits, so a timestamp near them must not look like a recent one.
 func FuzzCheckTimestamp(f *testing.F) {
 	sent := docTime.UnixNano()
 	limit := int64(maxDifference)

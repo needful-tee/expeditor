@@ -13,10 +13,10 @@ import (
 	"github.com/lmittmann/tint"
 )
 
-// logRecord logs a record with the given text wherever untrusted input can end up: in the message, and in
-// values of every kind that the handler formats as text. The text ends the message and each of those values,
-// and the given marker follows it, to show that it's all there. Not after the error of the MarshalText
-// method that fails: the handler writes that error only when it has to sanitize it ([marshalText]).
+// logRecord logs a record with the given text wherever untrusted input can end up: in the message, and in values of
+// every kind that the handler formats as text. The text ends the message and each of those values, and the given
+// marker follows it, to show that it's all there. Not after the error of the MarshalText method that fails: the
+// handler writes that error only when it has to sanitize it ([marshalText]).
 func logRecord(l *slog.Logger, text, marker string) {
 	s := text + marker
 	l.Warn("message "+s,
@@ -30,9 +30,9 @@ func logRecord(l *slog.Logger, text, marker string) {
 	)
 }
 
-// terminalChars counts the characters of a record that a terminal could act on, instead of showing them.
-// Not DEL: terminals ignore it, and the handler doesn't quote it. Not the replacement character either,
-// which is printable, unlike a byte that isn't valid UTF-8 and decodes as that character.
+// terminalChars counts the characters of a record that a terminal could act on, instead of showing them. Not DEL:
+// terminals ignore it, and the handler doesn't quote it. Not the replacement character either, which is printable,
+// unlike a byte that isn't valid UTF-8 and decodes as that character.
 func terminalChars(record string) (n int) {
 	for i := 0; i < len(record); {
 		r, size := utf8.DecodeRuneInString(record[i:])
@@ -44,12 +44,12 @@ func terminalChars(record string) (n int) {
 	return n
 }
 
-// FuzzTextHandlerUntrustedText checks the text handler on any text, with and without colors, wherever
-// untrusted input can end up in a record ([logRecord]). Compared with a record of harmless text:
-//   - It has no more characters that a terminal could act on, so it's still a single line,
-//     and only the handler styles it.
-//   - It has as many copies of the marker that follows the text, so the text
-//     can't make the handler drop the rest of the message or of a value.
+// FuzzTextHandlerUntrustedText checks the text handler on any text, with and without colors, wherever untrusted input
+// can end up in a record ([logRecord]). Compared with a record of harmless text:
+//   - It has no more characters that a terminal could act on, so it's still a single line, and only the handler styles
+//     it.
+//   - It has as many copies of the marker that follows the text, so the text can't make the handler drop the rest of
+//     the message or of a value.
 func FuzzTextHandlerUntrustedText(f *testing.F) {
 	const marker = "~END~"
 

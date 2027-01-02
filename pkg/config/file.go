@@ -38,10 +38,9 @@ type (
 	}
 )
 
-// ParseFile parses the TOML configuration file at the given path and returns its contents.
-// A file that doesn't exist is an error only if it's required, i.e. if the user specified
-// its path explicitly. Otherwise, this function returns an empty configuration.
-// Defaults and validation are implemented per package and applied afterwards.
+// ParseFile parses the TOML configuration file at the given path and returns its contents. A file that doesn't exist
+// is an error only if it's required, i.e. if the user specified its path explicitly. Otherwise, this function returns
+// an empty configuration. Defaults and validation are implemented per package and applied afterwards.
 func ParseFile(path string, mustExist bool) (*Details, error) {
 	return parseFile(openFile, path, mustExist)
 }
@@ -88,8 +87,8 @@ func parseFile(open func(path string) (fs.File, error), path string, mustExist b
 	return cfg, nil
 }
 
-// parseError adds to TOML decoding errors the details that [error.Error] leaves out:
-// the path of the configuration file, and the lines and columns of the problems in it.
+// parseError adds to TOML decoding errors the details that [error.Error] leaves out: the path of the configuration
+// file, and the lines and columns of the problems in it.
 type parseError struct {
 	err     error
 	path    string

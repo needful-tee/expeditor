@@ -31,9 +31,8 @@ const (
 	testTimeout = 10 * time.Second
 )
 
-// TestRunWebhook checks the whole lifecycle of the server in each of its transport
-// configurations: it serves requests with the expected HTTP version, it fails when
-// its address is already in use, and it stops when a shutdown is requested.
+// TestRunWebhook checks the whole lifecycle of the server in each of its transport configurations: it serves requests
+// with the expected HTTP version, fails when its address is already in use, and stops when a shutdown is requested.
 func TestRunWebhook(t *testing.T) {
 	t.Parallel()
 
@@ -117,8 +116,8 @@ func TestRunWebhook(t *testing.T) {
 	}
 }
 
-// TestRunWebhookUnusableTLSFiles checks that a TLS configuration that can't be loaded is a failure:
-// the server must not start without TLS instead. The timeout only keeps the test from hanging if it does.
+// TestRunWebhookUnusableTLSFiles checks that a TLS configuration that can't be loaded is a failure: the server must
+// not start without TLS instead. The timeout only keeps the test from hanging if it does.
 func TestRunWebhookUnusableTLSFiles(t *testing.T) {
 	t.Parallel()
 
@@ -133,8 +132,8 @@ func TestRunWebhookUnusableTLSFiles(t *testing.T) {
 	}
 }
 
-// TestRunWebhookCanceledBeforeStart checks that a shutdown request before the server starts
-// is not an error, even when something else would have kept the server from starting anyway.
+// TestRunWebhookCanceledBeforeStart checks that a shutdown request before the server starts is not an error, even when
+// something else would have kept the server from starting anyway.
 func TestRunWebhookCanceledBeforeStart(t *testing.T) {
 	t.Parallel()
 
@@ -170,8 +169,8 @@ func TestRunWebhookCanceledBeforeStart(t *testing.T) {
 	}
 }
 
-// TestListenCanceled checks that a shutdown request keeps the server from listening at all. The
-// check is explicit: without name resolution, listening succeeds even when the context is done.
+// TestListenCanceled checks that a shutdown request keeps the server from listening at all. The check is explicit:
+// without name resolution, listening succeeds even when the context is done.
 func TestListenCanceled(t *testing.T) {
 	t.Parallel()
 
@@ -188,9 +187,8 @@ func TestListenCanceled(t *testing.T) {
 	}
 }
 
-// TestNewServerTimeouts checks that the server that [RunWebhook] runs, i.e. the one from [newServer], closes
-// the connections of clients that go silent. It uses a fake clock and an in-memory network, so it doesn't wait
-// in real time.
+// TestNewServerTimeouts checks that the server that [RunWebhook] runs, i.e. the one from [newServer], closes the
+// connections of clients that go silent. It uses an in-memory network and a fake clock, to avoid waiting in real time.
 func TestNewServerTimeouts(t *testing.T) {
 	t.Parallel()
 
@@ -265,11 +263,10 @@ func TestNewServerTimeouts(t *testing.T) {
 	}
 }
 
-// TestNewServerReadTimeout checks that a client that goes silent in the middle of a request's
-// body gets a "408 Request Timeout" response when [ReadTimeout] elapses: [WriteTimeout] ends later,
-// so the handler can still respond. Unlike [TestNewServerTimeouts], it doesn't check when the server
-// closes the connection: [http.Server] delays that by an internal duration when a request's body wasn't
-// read to its end. It uses a fake clock and an in-memory network, so it doesn't wait in real time.
+// TestNewServerReadTimeout checks that a client that goes silent in the middle of a request's body gets a "408 Request
+// Timeout" response when [ReadTimeout] elapses: [WriteTimeout] ends later, so the handler can still respond. Unlike
+// [TestNewServerTimeouts], it doesn't check when the server closes the connection: [http.Server] delays that by an
+// internal duration when a request's body wasn't read to its end. It uses an in-memory network and a fake clock.
 func TestNewServerReadTimeout(t *testing.T) {
 	t.Parallel()
 
@@ -328,9 +325,8 @@ func TestNewServerReadTimeout(t *testing.T) {
 	})
 }
 
-// TestServerRun checks that the server serves requests with the expected HTTP version, and both
-// ways for it to stop, with and without TLS: a shutdown request is not an error, but a server
-// that stops by itself (here: a broken listener) is.
+// TestServerRun checks that the server serves requests with the expected HTTP version, and both ways for it to stop,
+// with and without TLS: a shutdown request is not an error, but a server that stops by itself (a broken listener) is.
 func TestServerRun(t *testing.T) {
 	t.Parallel()
 
@@ -403,8 +399,8 @@ func TestServerRun(t *testing.T) {
 	}
 }
 
-// TestServerRunRoutes checks which requests reach which handler, through the server's own routing: the
-// statuses tell the handlers apart, and tell whether a handler got the path element that it depends on.
+// TestServerRunRoutes checks which requests reach which handler, through the server's own routing: the statuses tell
+// the handlers apart, and tell whether a handler got the path element that it depends on.
 func TestServerRunRoutes(t *testing.T) {
 	t.Parallel()
 
@@ -457,11 +453,11 @@ func TestServerRunRoutes(t *testing.T) {
 	}
 }
 
-// TestServerRunTemporalHealth checks that the server is live only when its Temporal client is healthy
-// when the server starts, and that it then reports the time since that health check. It also checks that
-// a shutdown request interrupts a health check that is still in progress, and that the server gives up
-// on a health check after [temporal.RPCTimeout]. It uses a fake clock and an in-memory network in a
-// [synctest] bubble, to tell when the server has finished its startup, and not to wait in real time.
+// TestServerRunTemporalHealth checks that the server is live only when its Temporal client is healthy when the
+// server starts, and that it then reports the time since that health check. It also checks that a shutdown request
+// interrupts a health check that is still in progress, and that the server gives up on a health check after
+// [temporal.RPCTimeout]. It uses a fake clock and an in-memory network in a [synctest] bubble, to tell when
+// the server has finished its startup, and not to wait in real time.
 func TestServerRunTemporalHealth(t *testing.T) {
 	t.Parallel()
 
@@ -565,9 +561,9 @@ func TestServerRunWithoutCertificate(t *testing.T) {
 	}
 }
 
-// TestServerRunInFlightRequests checks what a shutdown request does to in-flight requests: it doesn't cancel
-// them, so they can finish within the grace period, and the server closes the connections of those that don't.
-// It uses a fake clock and an in-memory network, so it doesn't wait in real time.
+// TestServerRunInFlightRequests checks what a shutdown request does to in-flight requests: it doesn't cancel them, so
+// they can finish within the grace period, and the server closes the connections of those that don't. It uses a fake
+// clock and an in-memory network, so it doesn't wait in real time.
 func TestServerRunInFlightRequests(t *testing.T) {
 	t.Parallel()
 
@@ -640,9 +636,9 @@ func TestServerRunInFlightRequests(t *testing.T) {
 }
 
 // runWithInFlightRequest runs the given server on an in-memory network, and returns once a request is in flight,
-// i.e. once its handler waits for the rest of the request's body. The client sends the rest when the given
-// channel is closed. It must run in a [synctest] bubble. The returned channels receive the result of
-// [server.run], and everything that the server sent to the client before it closed the connection.
+// i.e. once its handler waits for the rest of the request's body. The client sends the rest when the given channel
+// is closed. It must run in a [synctest] bubble. The returned channels receive the result of [server.run],
+// and everything that the server sent to the client before it closed the connection.
 func runWithInFlightRequest(
 	t *testing.T, s *server, finish <-chan struct{},
 ) (<-chan error, <-chan string, context.CancelCauseFunc) {
@@ -681,10 +677,10 @@ func runWithInFlightRequest(
 	return done, resp, cancel
 }
 
-// getWhenLive sends GET requests to the given URL of the server's liveness endpoint until the server responds
-// that it's live, and returns that response. Requests fail until the server accepts connections, and the server
-// isn't live until it has checked the health of its Temporal client. This function fails the test if the server
-// stops first, i.e. if the given channel receives the server's result, or if it isn't live in time.
+// getWhenLive sends GET requests to the given URL of the server's liveness endpoint until the server responds that
+// it's live, and returns that response. Requests fail until the server accepts connections, and the server isn't live
+// until it has checked the health of its Temporal client. This function fails the test if the server stops first, i.e.
+// if the given channel receives the server's result, or if it isn't live in time.
 func getWhenLive(t *testing.T, url string, roots *x509.CertPool, h2c bool, done <-chan error) reply {
 	t.Helper()
 
@@ -731,8 +727,8 @@ func runInBackground(t *testing.T, cancel context.CancelCauseFunc, f func() erro
 	return done
 }
 
-// testCertificate returns a self-signed certificate for 127.0.0.1, and a pool of root CAs for clients to
-// trust it. It borrows them from a [httptest.Server], which is simpler than generating a certificate.
+// testCertificate returns a self-signed certificate for 127.0.0.1, and a pool of root CAs for clients to trust it.
+// It borrows them from a [httptest.Server], which is simpler than generating a certificate.
 func testCertificate(t *testing.T) (tls.Certificate, *x509.CertPool) {
 	t.Helper()
 
@@ -793,8 +789,6 @@ func send(t *testing.T, method, url string, roots *x509.CertPool, h2c bool) (rep
 	return reply{status: resp.StatusCode, proto: resp.ProtoMajor}, nil
 }
 
-// handshake connects to the given address as a TLS client that supports TLS 1.2 and
-// newer versions up to the given one, and returns the error of the TLS handshake, if any.
 func handshake(t *testing.T, addr string, roots *x509.CertPool, maxVersion uint16) error {
 	t.Helper()
 
@@ -812,7 +806,6 @@ func handshake(t *testing.T, addr string, roots *x509.CertPool, maxVersion uint1
 	return nil
 }
 
-// newListener listens on an unused local TCP port, and closes the listener at the end of the test.
 func newListener(t *testing.T) net.Listener {
 	t.Helper()
 
@@ -825,8 +818,8 @@ func newListener(t *testing.T) net.Listener {
 	return ln
 }
 
-// pipeListener is an in-memory [net.Listener]. Unlike a real network,
-// its connections work with the fake clock of a [synctest] bubble.
+// pipeListener is an in-memory [net.Listener]. Unlike a real network, its connections work with the fake clock of a
+// [synctest] bubble.
 type pipeListener struct {
 	conns  chan net.Conn
 	closed chan struct{}

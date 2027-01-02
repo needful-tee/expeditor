@@ -21,8 +21,8 @@ func (f fakeTemporal) CheckHealth(context.Context, *client.CheckHealthRequest) (
 	return &client.CheckHealthResponse{}, nil
 }
 
-// stuckTemporal is a [client.Client] whose health check blocks until its context is done, and then reports
-// the cause to the test. Like the Temporal SDK, it returns an error that doesn't wrap the context's error.
+// stuckTemporal is a [client.Client] whose health check blocks until its context is done, and then reports the cause
+// to the test. Like the Temporal SDK, it returns an error that doesn't wrap the context's error.
 type stuckTemporal struct {
 	client.Client
 

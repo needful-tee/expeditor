@@ -20,11 +20,11 @@ const (
 	// The ESC control character, which starts terminal escape sequences.
 	esc = "\x1b"
 
-	// An escape sequence that clears the screen of a terminal, and the printable
-	// text that a colored [tint] handler would turn into the same sequence.
+	// An escape sequence that clears the screen of a terminal, and the printable text that a colored [tint] handler
+	// would turn into the same sequence.
 	//
-	// After the next release of [tint] (the first one with its pull requests 126 and 127), which leaves
-	// that text as it is: say that the tests check this, instead of what [tint] does with the text today.
+	// After the next release of [tint] (the first one with its pull requests 126 and 127), which leaves that text as
+	// it is: say that the tests check this, instead of what [tint] does with the text today.
 	clearScreen       = esc + "[2J"
 	quotedClearScreen = `\x1b[2J`
 
@@ -35,15 +35,15 @@ const (
 	reset   = esc + "[0m"
 )
 
-// recordPattern matches a record of the text handler, with or without colors: its time in
-// [TimeFormat], its level (the first submatch), its source location, and the rest (the second submatch).
+// recordPattern matches a record of the text handler, with or without colors: its time in [TimeFormat], its level (the
+// first submatch), its source location, and the rest (the second submatch).
 var recordPattern = regexp.MustCompile(
 	`(?s)^(?:\x1b\[2m)?\d\d:\d\d:\d\d\.\d{3}(?:\x1b\[0m)? (.+?) (?:\x1b\[2m)?logger/handler_test\.go:\d+(?:\x1b\[0m)? (.*)\n$`,
 )
 
-// newTestHandler returns the text handler with or without colors. Without them, it's what [NewTextHandler]
-// returns for a writer that isn't a terminal. With them, it's the same [tint] handler in its other mode,
-// which [NewTextHandler] can't return here: a test has no terminal to write to.
+// newTestHandler returns the text handler with or without colors. Without them, it's what [NewTextHandler] returns for
+// a writer that isn't a terminal. With them, it's the same [tint] handler in its other mode, which [NewTextHandler]
+// can't return here: a test has no terminal to write to.
 func newTestHandler(w io.Writer, l slog.Leveler, noColor bool) slog.Handler {
 	if noColor {
 		return NewTextHandler(w, l)

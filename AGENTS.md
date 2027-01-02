@@ -112,6 +112,7 @@ Rules for code that takes part in these flows:
 ## Lint and Style
 
 - `golangci-lint` handles formatting, import grouping, and line length (130 columns for code, 120 for doc comments). Don't hand-format around it.
+- Doc comments should fill each line up to 119 columns, where a tab counts as 4. Break a line earlier only at the start of a sentence, or to avoid a stub last line. No linter checks this, and it doesn't apply to comments inside functions.
 - Leave unused parameters unnamed (`func f(*T)`): `revive` reports named ones, and `unused` reports blank ones (`_`). When another parameter needs a name, suppress `unused` with a reason.
 - Logging uses only `log/slog`, with attribute functions (e.g., `slog.String("key", val)`), never bare `"key", value` pairs, and with `snake_case` keys.
 - Suppressions need a specific rule and a reason: `//gosec:disable G304 // Reason.` or `//nolint:rule // Reason.`

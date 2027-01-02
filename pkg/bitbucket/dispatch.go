@@ -19,11 +19,11 @@ const (
 
 var secret = []byte(os.Getenv("EXPO_BITBUCKET_WEBHOOK_SECRET"))
 
-// DispatchWebhookEvent starts Temporal workflows to handle incoming events, after verifying their
-// signature header. The content type header has already been validated prior to calling this function.
+// DispatchWebhookEvent starts Temporal workflows to handle incoming events, after verifying their signature header.
+// The content type header has already been validated prior to calling this function.
 //
-// This function returns as soon as the workflow has been scheduled, it does not wait for it to complete. It returns
-// to the third-party caller an HTTP status code that indicates the results of the verification and dispatching.
+// This function returns as soon as the workflow has been scheduled, it does not wait for it to complete. It returns to
+// the third-party caller an HTTP status code that indicates the results of the verification and dispatching.
 // Dispatching is idempotent, since our Temporal workflow ID is based on the Bitbucket event's request UUID.
 func DispatchWebhookEvent(ctx context.Context, h http.Header, payload []byte) int {
 	l := logger.FromContext(ctx)
