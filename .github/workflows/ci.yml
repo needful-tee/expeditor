@@ -30,7 +30,7 @@ jobs:
           args: --fix=false --timeout=5m
       - name: Check spelling # Checks the whole repository, not only the Go code.
         if: ${{ !cancelled() }}
-        uses: crate-ci/typos@530a344fe896d73d3051f14d9985d10463c95fba # v1.53.0
+        uses: crate-ci/typos@d54990fd889907c6ba191fbe393a529b46d8fd92 # v1.54.1
       - name: Build
         run: go build -v ./cmd/expo
       # Tests will find this CLI in the PATH and use it as their dev server. Without it, the Temporal SDK downloads it
