@@ -128,6 +128,14 @@ Before the work that a skill below covers, load it if your agent has it. If it d
 
 Claude Code gets these skills from the vendors' plugins, which prefix the names (e.g., `temporal:temporal-developer`, `slack:slack-api`). A plugin is enabled in two places: [`.claude/settings.json`](./.claude/settings.json) for local sessions, and the review workflow (`.github/workflows/claude-code-review.yml`) for PR reviews. Other agents (Copilot, Gemini, Antigravity) don't get these skills from this repository yet.
 
+## Dependency Updates
+
+- [Renovate](https://docs.renovatebot.com/) proposes the version updates, on Saturdays: `.github/renovate.json5`. It runs as the Mend Renovate app, so no workflow starts it. Keep that exact file name: OpenSSF Scorecard finds the update tool by it.
+- Dependabot proposes only security updates. That is a setting of the repository on GitHub: there is no custom `dependabot.yml`, which would turn on its version updates too.
+- A pin in a workflow is a commit SHA with its version tag in a comment: `<SHA> # v1.2.3`. Renovate finds the actions by itself, and the custom managers in `renovate.json5` find the tools installed with `go install` and the repositories that `actions/checkout` checks out. A new `go install` pin needs a manager of its own there.
+- A new minor version of Go (e.g., 1.28) gets a pull request of its own, which changes only the `go` directive in `go.mod`. In that pull request, update the version that `CONTRIBUTING.md` and `REVIEW.md` mention, and fix what the new toolchain and its linters report.
+- Check a change to `renovate.json5` with `renovate-config-validator --strict`, and with a local dry run, which creates nothing on GitHub: `renovate --platform=local`. Its lookups of GitHub tags need a token in `GITHUB_COM_TOKEN`.
+
 ## Known Temporary Gaps
 
 - The connection to the Temporal server has no TLS and no authentication, so it can't use Temporal Cloud.

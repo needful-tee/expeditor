@@ -53,7 +53,7 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Install gopls
-        run: go install golang.org/x/tools/gopls@ec8b6616d10668273a33b0ebd2a529832a179b65 # v0.25.0 (not updated by Dependabot)
+        run: go install golang.org/x/tools/gopls@ec8b6616d10668273a33b0ebd2a529832a179b65 # v0.25.0
       - name: Prepare Go sources
         id: go-env
         run: |
@@ -65,7 +65,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: slackapi/slack-skills-plugin
-          ref: 195a6731d697e1c34f0db34e2cc679e101df9c1b # v1.9.2 (not updated by Dependabot)
+          ref: 195a6731d697e1c34f0db34e2cc679e101df9c1b # v1.9.2
           path: .claude-slack-plugin
           persist-credentials: false
 
@@ -75,7 +75,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: temporalio/claude-temporal-plugin
-          ref: a33f5c174cdc53133eaec8b8f425176170c835d1 # v0.6.1 (not updated by Dependabot)
+          ref: a33f5c174cdc53133eaec8b8f425176170c835d1 # v0.6.1
           path: .claude-temporal-plugin
           persist-credentials: false
 

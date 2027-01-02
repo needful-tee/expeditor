@@ -1,0 +1,139 @@
+// https://docs.renovatebot.com/configuration-options/
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  // https://docs.renovatebot.com/presets-config/
+  extends: [
+    // https://docs.renovatebot.com/presets-config/#configbest-practices
+    "config:best-practices",
+    // https://docs.renovatebot.com/presets-default/#assigneearg0
+    ":assignee(daabr)",
+    // https://docs.renovatebot.com/presets-default/#disablevulnerabilityalerts
+    ":disableVulnerabilityAlerts",
+    // https://docs.renovatebot.com/presets-security/#securityopenssf-scorecard
+    "security:openssf-scorecard",
+  ],
+  // https://docs.renovatebot.com/configuration-options/#timezone
+  timezone: "America/Los_Angeles",
+  // https://docs.renovatebot.com/configuration-options/#schedule
+  // Saturdays between 5 AM and 9 PM, Pacific Time.
+  schedule: [
+    "* 5-20 * * 6",
+  ],
+  // https://docs.renovatebot.com/configuration-options/#minimumreleaseage
+  // Cooldown: time for a compromised or broken release to be noticed and withdrawn.
+  minimumReleaseAge: "3 days",
+  // https://docs.renovatebot.com/configuration-options/#labels
+  labels: [
+    "dependencies",
+  ],
+  // https://docs.renovatebot.com/configuration-options/#postupdateoptions
+  postUpdateOptions: [
+    "gomodTidy",
+    "gomodUpdateImportPaths",
+  ],
+  // https://docs.renovatebot.com/configuration-options/#custommanagers
+  // Pins in workflows that the "github-actions" manager doesn't recognize. They must keep the format of the
+  // actions' pins, a commit SHA and its version tag in a comment (`<SHA> # v1.2.3`), or Renovate stops seeing them.
+  //
+  // Each tool that a workflow installs with `go install` needs a manager of its own, which names the tool's
+  // repo and the format of its tags. The "go" datasource can't replace them: it looks for the tag `v1.2.3`
+  // even when the module is in a subdirectory, so it finds the commit of another module
+  // (e.g., `golang.org/x/tools` instead of `gopls`).
+  customManagers: [
+    {
+      customType: "regex",
+      description: "gotestsum, which the CI workflow installs with `go install`.",
+      managerFilePatterns: [
+        "/^\\.github/workflows/[^/]+\\.ya?ml$/",
+      ],
+      matchStrings: [
+        "go install gotest\\.tools/gotestsum@(?<currentDigest>[0-9a-f]{40}) # (?<currentValue>v\\d+\\.\\d+\\.\\d+)",
+      ],
+      depNameTemplate: "gotest.tools/gotestsum",
+      packageNameTemplate: "gotestyourself/gotestsum",
+      datasourceTemplate: "github-tags",
+    },
+    {
+      customType: "regex",
+      description: "gopls, which the review workflow installs with `go install`. Its tags are `gopls/v1.2.3`.",
+      managerFilePatterns: [
+        "/^\\.github/workflows/[^/]+\\.ya?ml$/",
+      ],
+      matchStrings: [
+        "go install golang\\.org/x/tools/gopls@(?<currentDigest>[0-9a-f]{40}) # (?<currentValue>v\\d+\\.\\d+\\.\\d+)",
+      ],
+      depNameTemplate: "golang.org/x/tools/gopls",
+      packageNameTemplate: "golang/tools",
+      datasourceTemplate: "github-tags",
+      extractVersionTemplate: "^gopls/(?<version>v\\d+\\.\\d+\\.\\d+)$",
+    },
+    {
+      customType: "regex",
+      description: "Other repositories that workflows check out with `actions/checkout`.",
+      managerFilePatterns: [
+        "/^\\.github/workflows/[^/]+\\.ya?ml$/",
+      ],
+      matchStrings: [
+        "repository: (?<depName>\\S+)\\s+ref: (?<currentDigest>[0-9a-f]{40}) # (?<currentValue>v\\d+\\.\\d+\\.\\d+)",
+      ],
+      datasourceTemplate: "github-tags",
+    },
+  ],
+  // https://docs.renovatebot.com/configuration-options/#packagerules
+  // Every rule that matches an update applies to it, and a later rule overrides an earlier one.
+  // A major update matches no rule with a group, so it gets a pull request of its own.
+  packageRules: [
+    {
+      description: "Everything in the workflows: label and commit type.",
+      matchManagers: [
+        "github-actions",
+        "custom.regex",
+      ],
+      commitMessagePrefix: ":robot: ci(deps):",
+      commitMessageAction: "update",
+      addLabels: [
+        "github_actions",
+      ],
+    },
+    {
+      description: "Everything in go.mod: label and commit type.",
+      matchManagers: [
+        "gomod",
+      ],
+      commitMessagePrefix: ":robot: build(deps):",
+      commitMessageAction: "update",
+      addLabels: [
+        "go",
+      ],
+    },
+    {
+      description: "One pull request for all the updates that aren't major. It has the labels of everything in it.",
+      matchUpdateTypes: [
+        "minor",
+        "patch",
+        "digest",
+        "pin",
+        "pinDigest",
+      ],
+      groupName: "all non-major dependencies",
+      commitMessagePrefix: ":robot: chore(deps):",
+    },
+    {
+      description: "The Go version: the `go` directive in go.mod, which Renovate doesn't raise unless it's told to. A pull request of its own. Only `major.minor` counts, so a patch release of Go changes nothing, and the directive never gets a patch number.",
+      matchManagers: [
+        "gomod",
+      ],
+      matchDepNames: [
+        "go",
+      ],
+      matchDepTypes: [
+        "golang",
+      ],
+      rangeStrategy: "bump",
+      extractVersion: "^(?<version>\\d+\\.\\d+)",
+      versioning: "loose",
+      groupName: "Go version",
+      commitMessagePrefix: ":robot: build(deps):",
+    },
+  ],
+}
