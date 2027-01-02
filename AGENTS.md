@@ -75,7 +75,7 @@ Rules for code that takes part in these flows:
   - Text and JSON logs don't bound the size of a value: pass untrusted input (e.g., an HTTP header) through `config.Sanitize` before logging it. It keeps at most 80 printable ASCII characters. Code that uses the result, and doesn't just log it, must still validate its format.
   - If logging URLs, use `url.Redacted()` to prevent credential leakage, or `url.EscapedPath()`, i.e. without the query which isn't redacted.
   - Never log potentially sensitive input: credentials, tokens, signing secrets, OAuth codes, HTTP headers and query parameters that may carry them, or TLS key material.
-    - Exception: cryptographic signatures are not secret, by definition, and are especially safe when the signed data also has a unique ID that enables idempotency and protects against replay attacks.
+    - Exception: the signature of a request that failed verification, after `config.Sanitize`. Never log one that passed: GitHub and Bitbucket sign only the body, with no timestamp or ID in it, so a valid signature and its body can be replayed for as long as the secret lives.
 - Code under `pkg/`, except `pkg/logger` itself, logs through the logger in its context (`logger.FromContext(ctx)`, or `r.Context()` in an HTTP handler), not through the package-level `slog` functions. This keeps the logs of each test in its own output, and leaves room for per-request attributes.
 - Temporal ignores loggers attached to a context. Its client, worker, workflow, and activity loggers all derive from the one passed in `client.Options.Logger`, which `StartWorker` sets to the logger in its context (`logger.FromContext`). `main` attaches `slog.Default` to the root context.
 
