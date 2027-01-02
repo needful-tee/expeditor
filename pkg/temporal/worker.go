@@ -63,7 +63,7 @@ type Worker struct {
 // A fatal error (e.g., the worker's namespace is deleted) makes the worker stop by itself. It then passes that error
 // to the given function, unless it is nil, and [Worker.Stop] returns that error too.
 //
-// [Worker Versioning]: https://docs.temporal.io/develop/go/workflows/versioning
+// [Worker Versioning]: https://docs.temporal.io/worker-versioning
 func StartWorker(ctx context.Context, cfg *config.Details, version string, onFatalError func(error)) (*Worker, error) {
 	l := logger.FromContext(ctx)
 	l.Info("Temporal server address: " + cfg.Temporal.Address) // Aesthetic choice: don't use attributes here.
