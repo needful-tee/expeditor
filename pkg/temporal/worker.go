@@ -1,4 +1,3 @@
-// Package temporal initializes a Temporal worker.
 package temporal
 
 import (

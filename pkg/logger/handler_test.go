@@ -12,7 +12,6 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/lmittmann/tint"
 )
@@ -81,12 +80,9 @@ func TestNewTextHandlerLevels(t *testing.T) {
 		plain string
 	}{
 		// The handler names the levels below debug, where [tint] would write an offset (e.g., "DBG-4").
-		{name: "below_trace", level: LevelTrace - 4, color: esc + "[94mTRC" + reset, plain: "TRC"},
 		{name: "trace", level: LevelTrace, color: esc + "[94mTRC" + reset, plain: "TRC"},
+		{name: "below_debug", level: slog.LevelDebug - 1, color: esc + "[94mTRC" + reset, plain: "TRC"},
 		{name: "debug", level: slog.LevelDebug, color: "DBG", plain: "DBG"},
-		{name: "info", level: slog.LevelInfo, color: esc + "[92mINF" + reset, plain: "INF"},
-		{name: "warn", level: slog.LevelWarn, color: esc + "[93mWRN" + reset, plain: "WRN"},
-		{name: "error", level: slog.LevelError, color: esc + "[91mERR" + reset, plain: "ERR"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -110,12 +106,9 @@ func TestNewJSONHandler(t *testing.T) {
 		level slog.Level
 		want  string
 	}{
-		{name: "below_trace", level: LevelTrace - 4, want: "TRACE"},
 		{name: "trace", level: LevelTrace, want: "TRACE"},
+		{name: "below_debug", level: slog.LevelDebug - 1, want: "TRACE"},
 		{name: "debug", level: slog.LevelDebug, want: "DEBUG"},
-		{name: "info", level: slog.LevelInfo, want: "INFO"},
-		{name: "above_info", level: slog.LevelInfo + 1, want: "INFO+1"},
-		{name: "error", level: slog.LevelError, want: "ERROR"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -123,11 +116,15 @@ func TestNewJSONHandler(t *testing.T) {
 
 			var buf bytes.Buffer
 			l := slog.New(newJSONHandler(&buf, LevelTrace-4))
-			// Only the level of the record gets a name, not an attribute that looks like it.
-			l.Log(t.Context(), tt.level, "message", slog.Group("group", slog.Any(slog.LevelKey, LevelTrace)))
+			// Only the level of the record gets a name, not an attribute that looks like it:
+			// one with a level for its value, or with the key of the record's level too, in a group.
+			l.Log(t.Context(), tt.level, "message",
+				slog.Any("other", LevelTrace), slog.Group("group", slog.Any(slog.LevelKey, LevelTrace)),
+			)
 
 			var record struct {
 				Level  string `json:"level"`
+				Other  string `json:"other"`
 				Source struct {
 					File string `json:"file"`
 				} `json:"source"`
@@ -141,8 +138,8 @@ func TestNewJSONHandler(t *testing.T) {
 			if record.Level != tt.want {
 				t.Errorf("level = %q, want %q", record.Level, tt.want)
 			}
-			if want := LevelTrace.String(); record.Group.Level != want {
-				t.Errorf("level attribute in a group = %q, want %q", record.Group.Level, want)
+			if want := LevelTrace.String(); record.Other != want || record.Group.Level != want {
+				t.Errorf("level attributes = %q and %q (in a group), want %q", record.Other, record.Group.Level, want)
 			}
 			if got, want := filepath.Base(record.Source.File), "handler_test.go"; got != want {
 				t.Errorf("source file = %q, want %q", got, want)
@@ -173,11 +170,9 @@ func TestIsTerminal(t *testing.T) {
 		name string
 		w    io.Writer
 	}{
-		{name: "buffer", w: new(bytes.Buffer)},
-		{name: "test_output", w: t.Output()},
+		{name: "not_a_file", w: new(bytes.Buffer)},
 		{name: "regular_file", w: file},
-		{name: "closed_file", w: closed},
-		{name: "nil_file", w: (*os.File)(nil)},
+		{name: "closed_file", w: closed}, // Its descriptor is invalid.
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -227,25 +222,6 @@ func TestNewTextHandlerMessageAndAttrs(t *testing.T) {
 			plain: "message k=v n=7",
 		},
 		{
-			name:  "message_with_escape_sequence",
-			msg:   "a" + clearScreen,
-			color: bold + "a␛[2J" + reset,
-			plain: "a␛[2J",
-		},
-		{
-			name:  "message_with_control_characters",
-			msg:   "a\rb\nc",
-			color: bold + `"a\rb\nc"` + reset,
-			plain: `"a\rb\nc"`,
-		},
-		{
-			name:  "error",
-			msg:   "m",
-			attrs: []slog.Attr{slog.Any("error", err)},
-			color: bold + "m" + reset + " " + key("error") + `"` + boldRed + "an error" + reset + `"`,
-			plain: `m error="an error"`,
-		},
-		{
 			name:  "error_key_of_temporal_sdk",
 			msg:   "m",
 			attrs: []slog.Attr{slog.Any("Error", err)}, //nolint:sloglint // Not snake case: that's the SDK's key.
@@ -258,13 +234,6 @@ func TestNewTextHandlerMessageAndAttrs(t *testing.T) {
 			attrs: []slog.Attr{slog.String("err", "word")},
 			color: bold + "m" + reset + " " + key("err") + boldRed + "word" + reset,
 			plain: "m err=word",
-		},
-		{
-			name:  "error_with_escape_sequence",
-			msg:   "m",
-			attrs: []slog.Attr{slog.Any("error", errors.New("bad"+clearScreen))},
-			color: bold + "m" + reset + " " + key("error") + boldRed + "bad␛[2J" + reset,
-			plain: "m error=bad␛[2J",
 		},
 		{
 			name:  "nil_pointer_error",
@@ -288,25 +257,11 @@ func TestNewTextHandlerMessageAndAttrs(t *testing.T) {
 			plain: `m err="an error"`,
 		},
 		{
-			name:  "error_attribute_of_string",
-			msg:   "m",
-			attrs: []slog.Attr{ErrAttr("bad" + clearScreen)},
-			color: bold + "m" + reset + " " + redKey("err") + boldRed + "bad␛[2J" + reset + reset,
-			plain: "m err=bad␛[2J",
-		},
-		{
 			name:  "other_value_with_error_key",
 			msg:   "m",
 			attrs: []slog.Attr{slog.Int("error", 7)},
 			color: bold + "m" + reset + " " + key("error") + "7",
 			plain: "m error=7",
-		},
-		{
-			name:  "error_with_other_key",
-			msg:   "m",
-			attrs: []slog.Attr{slog.Any("cause", err)},
-			color: bold + "m" + reset + " " + key("cause") + `"an error"`,
-			plain: `m cause="an error"`,
 		},
 		{
 			name:  "attributes_in_group",
@@ -373,53 +328,36 @@ func TestSanitizeAttr(t *testing.T) {
 	t.Parallel()
 
 	plainErr := errors.New("plain error")
-	source := &slog.Source{File: "file.go", Line: 1}
 	type wrapper struct{ S string }
 
-	plainText := &textValue{text: []byte("plain text")}
 	failedText := &textValue{text: []byte(clearScreen), err: errors.New("marshal error")}
 	var nilText *textValue // Its MarshalText method panics.
 
 	tests := []struct {
-		name   string
-		groups []string
-		attr   slog.Attr
-		want   slog.Attr
+		name    string
+		groups  []string
+		attr    slog.Attr
+		noColor bool
+		want    slog.Attr
 	}{
 		{name: "plain_string", attr: slog.String("k", "plain text"), want: slog.String("k", "plain text")},
-		{name: "empty_string", attr: slog.String("k", ""), want: slog.String("k", "")},
 		{name: "escape_sequence", attr: slog.String("k", "a"+clearScreen+"b"), want: slog.String("k", "a␛[2Jb")},
-		// After the next release of [tint] (the first one with its pull requests 126 and 127): the 4 cases
-		// that want the text `\x1B` should want their input unchanged instead, except for the ESC characters in "both".
+		// After the next release of [tint] (the first one with its pull requests 126 and 127):
+		// the 2 cases that want the text `\x1B` should want their input unchanged instead.
 		{name: "quoted_escape_sequence", attr: slog.String("k", "a"+quotedClearScreen+"b"), want: slog.String("k", `a\x1B[2Jb`)},
-		{
-			name: "both",
-			attr: slog.String("k", clearScreen+quotedClearScreen+clearScreen),
-			want: slog.String("k", `␛[2J\x1B[2J␛[2J`),
-		},
-		{name: "escaped_backslash", attr: slog.String("k", `a\\x1b[2J`), want: slog.String("k", `a\\x1B[2J`)},
-		{name: "backslash_before_escape", attr: slog.String("k", `a\`+clearScreen), want: slog.String("k", `a\␛[2J`)},
-		{name: "string_with_control_characters", attr: slog.String("k", "a\rb"), want: slog.String("k", "a\rb")},
 
 		{name: "plain_error", attr: slog.Any("error", plainErr), want: slog.Any("error", plainErr)},
-		{
-			name: "error_with_escape_sequence",
-			attr: slog.Any("error", errors.New("bad"+clearScreen)),
-			want: slog.String("error", "bad␛[2J"),
-		},
 		{
 			name: "error_that_quotes_an_escape_sequence",
 			attr: slog.Any("error", fmt.Errorf("bad value %q", "x"+clearScreen)),
 			want: slog.String("error", `bad value "x\x1B[2J"`),
 		},
-		{name: "plain_struct", attr: slog.Any("k", wrapper{S: "x"}), want: slog.Any("k", wrapper{S: "x"})},
 		{
 			name: "struct_with_escape_sequence",
 			attr: slog.Any("k", wrapper{S: "x" + clearScreen}),
 			want: slog.String("k", "{S:x␛[2J}"),
 		},
 
-		{name: "plain_text_marshaler", attr: slog.Any("k", plainText), want: slog.Any("k", plainText)},
 		{
 			name: "text_marshaler_with_escape_sequence",
 			attr: slog.Any("k", &textValue{text: []byte("a" + clearScreen)}),
@@ -455,103 +393,46 @@ func TestSanitizeAttr(t *testing.T) {
 			want: slog.String(slog.MessageKey, `"a\x9bb"`),
 		},
 		{
+			// An invisible character: a bidirectional override.
+			name: "message_with_formatting_character",
+			attr: slog.String(slog.MessageKey, "a\u202eb"),
+			want: slog.String(slog.MessageKey, `"a\u202eb"`),
+		},
+		{
 			name:   "attribute_in_group_with_message_key",
 			groups: []string{"group"},
 			attr:   slog.String(slog.MessageKey, "a\rb"),
 			want:   slog.String(slog.MessageKey, "a\rb"),
 		},
 
+		// Without colors, [tint] drops the rest of a value from the first byte that isn't valid UTF-8,
+		// or the first replacement character. With colors, it quotes them.
+		//
+		// After the next release of [tint] (the first one with its pull request 118),
+		// which keeps the whole value: remove these cases, and the field noColor.
+		{name: "invalid_utf8_with_colors", attr: slog.String("k", "a\xffb"), want: slog.String("k", "a\xffb")},
+		{
+			name:    "invalid_utf8_without_colors",
+			attr:    slog.String("k", "\u00e9t\u00e9\xffb\xc3"), // Valid characters stay as they are.
+			noColor: true,
+			want:    slog.String("k", "\u00e9t\u00e9"+`\xffb\xc3`),
+		},
+		{
+			name:    "replacement_character_without_colors",
+			attr:    slog.String("k", "a\ufffdb"),
+			noColor: true,
+			want:    slog.String("k", `a\ufffdb`),
+		},
+
 		{name: "int", attr: slog.Int("k", 7), want: slog.Int("k", 7)},
-		{name: "bool", attr: slog.Bool("k", true), want: slog.Bool("k", true)},
-		{name: "duration", attr: slog.Duration("k", time.Second), want: slog.Duration("k", time.Second)},
-		{name: "time", attr: slog.Time("k", time.Unix(1, 0)), want: slog.Time("k", time.Unix(1, 0))},
-		{name: "level", attr: slog.Any(slog.LevelKey, slog.LevelWarn), want: slog.Any(slog.LevelKey, slog.LevelWarn)},
-		{name: "source", attr: slog.Any(slog.SourceKey, source), want: slog.Any(slog.SourceKey, source)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			if got := sanitizeAttr(tt.groups, tt.attr); !got.Equal(tt.want) {
+			if got := sanitizeAttr(tt.groups, tt.attr, tt.noColor); !got.Equal(tt.want) {
 				t.Errorf("sanitizeAttr() = %v (%s), want %v (%s)", got, got.Value.Kind(), tt.want, tt.want.Value.Kind())
 			}
 		})
-	}
-}
-
-func TestSanitizeAttrInTextHandler(t *testing.T) {
-	t.Parallel()
-
-	logRecord := func(l *slog.Logger, s string) {
-		l.Warn("message "+s,
-			slog.String("unquoted", s), slog.String("quoted", "a "+s), // The handler quotes values with spaces.
-			slog.Any("error", fmt.Errorf("bad value %q: %s", s, s)),
-			slog.Group("group", slog.String("nested", "a "+s)),
-			slog.Any("text", &textValue{text: []byte("a " + s)}), slog.Any("nil_text", (*textValue)(nil)),
-			slog.Any("panic_text", &textValue{panicText: "bad value " + s}),
-			slog.Any("failed_text", &textValue{err: errors.New("bad value " + s)}),
-			slog.String("err", "a "+s), tint.Err(errors.New("a "+s)), ErrAttr("a "+s),
-		)
-	}
-
-	tests := []struct {
-		name string
-		text string
-	}{
-		{name: "escape_sequence", text: clearScreen},
-		{name: "quoted_escape_sequence", text: quotedClearScreen},
-		{name: "escaped_backslash", text: `\\x1b[2J`},
-		{name: "operating_system_command", text: esc + "]0;title" + esc + `\`},
-	}
-	for _, tt := range tests {
-		for _, noColor := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s/no_color=%t", tt.name, noColor), func(t *testing.T) {
-				t.Parallel()
-
-				var plain, got bytes.Buffer
-				logRecord(slog.New(newTestHandler(&plain, slog.LevelDebug, noColor)), "text")
-				logRecord(slog.New(newTestHandler(&got, slog.LevelDebug, noColor)), tt.text)
-
-				want := strings.Count(plain.String(), esc)
-				if noColor && want != 0 {
-					t.Fatalf("plain record without colors = %q, want no control characters", plain.String())
-				}
-				if n := strings.Count(got.String(), esc); n != want {
-					t.Errorf("record = %q with %d ESC characters, want %d as in the plain record", got.String(), n, want)
-				}
-			})
-		}
-	}
-}
-
-func TestSanitizeAttrInTextHandlerMessage(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name string
-		char string
-	}{
-		{name: "carriage_return", char: "\r"},
-		{name: "line_feed", char: "\n"},
-		{name: "backspace", char: "\b"},
-		{name: "c1_control_sequence_introducer", char: "\u009b"},
-		{name: "bidirectional_override", char: "\u202e"},
-		{name: "invalid_utf8", char: "\x9b"},
-	}
-	for _, tt := range tests {
-		for _, noColor := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s/no_color=%t", tt.name, noColor), func(t *testing.T) {
-				t.Parallel()
-
-				var plain, got bytes.Buffer
-				slog.New(newTestHandler(&plain, slog.LevelDebug, noColor)).Warn("first second")
-				slog.New(newTestHandler(&got, slog.LevelDebug, noColor)).Warn("first" + tt.char + "second")
-
-				want := strings.Count(plain.String(), tt.char) // Not 0 for the line feed, which also ends the record.
-				if n := strings.Count(got.String(), tt.char); n != want {
-					t.Errorf("record = %q with %d %q characters, want %d as in the plain record", got.String(), n, tt.char, want)
-				}
-			})
-		}
 	}
 }

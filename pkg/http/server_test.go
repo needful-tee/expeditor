@@ -596,6 +596,7 @@ func TestServerRunInFlightRequests(t *testing.T) {
 				t.Errorf("server.run() returned %s after the shutdown request, want at least %s and less than %s",
 					got, delay, ShutdownTimeout)
 			}
+			// The handler responds once it has read the whole body, and passed it to the provider's stand-in.
 			if got, want := <-resp, "HTTP/1.1 501 "; !strings.HasPrefix(got, want) {
 				t.Errorf("in-flight request got the response %q, want the prefix %q", got, want)
 			}

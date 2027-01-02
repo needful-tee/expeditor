@@ -6,9 +6,18 @@ The process has three long-lived components:
 
 - **Temporal client:** connection to a Temporal server, used by the other components.
 - **Temporal worker:** polls a Temporal task queue and runs workflow and activity tasks.
-- **HTTP webhook:** receives event notifications from third parties, and dispatches them to the Temporal task queue _(not implemented yet)_.
+- **HTTP webhook:** receives event notifications from third parties, verifies their signatures, and dispatches them to the Temporal task queue _(the dispatching isn't implemented yet)_.
 
 The order of both flows follows one rule: the HTTP webhook runs only while the connection to Temporal is up. It starts after the worker connects, and stops before that connection closes.
+
+## Component Contract
+
+`main` controls the Temporal worker and the HTTP webhook in the same way. Each one receives a `context.Context`, starts shutting down when that context is done, and reports the outcome as an error or nil.
+
+A component takes one of two forms:
+
+- It blocks until its shutdown is complete (`http.RunWebhook`).
+- It returns once it runs, and has a `Stop` method that waits for the shutdown and returns the outcome (`temporal.StartWorker`, `Worker.Stop`).
 
 ## Startup
 
@@ -28,8 +37,8 @@ flowchart TD
     webhook --> running([Running])
 ```
 
-1. **Initializations before logging:** Go build info, CLI flags, and the TOML configuration file. Errors go to STDERR as plain text (`Error: ...`), and the process exits with status 1, or with status 2 for bad flags or stray arguments.
-2. **Logging initialization:** from here on, errors are log records, so they honor the `--quiet`, `--verbose`, and `--json` CLI flags.
+1. **Initializations before logging:** Go build info, CLI flags, and the [TOML configuration file](./config/README.md). The secrets in [environment variables](./config/env-vars.md) are read even earlier, when the program loads and before `main` runs, and they aren't validated yet. Errors go to STDERR as plain text (`Error: ...`), and the process exits with status 1, or with status 2 for bad flags or stray arguments.
+2. **Logging initialization:** from here on, errors are log records, so they honor the `--quiet`, `--verbose`, and `--json` CLI flags, as well as the `NO_COLOR` environment variable.
 3. **Signals:** the first SIGINT or SIGTERM cancels the root context. Every later step observes that context.
 4. **Temporal worker (`temporal.StartWorker`):** connects to the Temporal server, starts the worker, and returns. It doesn't retry: if the server is unreachable, the process exits with status 1, and its supervisor is expected to restart it.
 5. **HTTP webhook (`http.RunWebhook`):** starts the HTTP server, and blocks until a shutdown is requested or the server fails.

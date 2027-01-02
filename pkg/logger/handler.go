@@ -44,9 +44,9 @@ func newJSONHandler(w io.Writer, l slog.Leveler) slog.Handler {
 	})
 }
 
-// NewTextHandler returns a new text-based [slog.Handler] for console output. It uses [tint] for formatting
-// and applies a few cosmetic changes in its default styling. However, it automatically disables support for
-// ANSI escape sequences if the NO_COLOR environment variable is set, or if the output is not a terminal.
+// NewTextHandler returns a new text-based [slog.Handler] for console output. It uses [tint] and
+// applies a few cosmetic changes in its default styling. However, it automatically disables ANSI
+// escape sequences if the NO_COLOR environment variable is set, or if the output is not a terminal.
 func NewTextHandler(w io.Writer, l slog.Leveler) slog.Handler {
 	noColor := os.Getenv("NO_COLOR") != "" || !isTerminal(w)
 	return tint.NewTextHandler(w, &tint.Options{
@@ -86,7 +86,7 @@ func isTraceLevel(groups []string, a slog.Attr) bool {
 
 func replaceAttr(noColor bool) func([]string, slog.Attr) slog.Attr {
 	return func(groups []string, a slog.Attr) slog.Attr {
-		a = sanitizeAttr(groups, a)
+		a = sanitizeAttr(groups, a, noColor)
 
 		switch {
 		// Non-standard TRACE logging level (lower than DEBUG): bright blue ("\x1b[94m").
@@ -139,7 +139,9 @@ var escapes = strings.NewReplacer("\x1b", "\u241b", `\x1b`, `\x1B`)
 // value that contains any other control character (except DEL, which terminals ignore), but it writes the message
 // as it is. So this function quotes such a message, line breaks included: they could make it look like several
 // records. JSON logs don't need this: [slog.JSONHandler] escapes the C0 control characters, ESC included.
-func sanitizeAttr(groups []string, a slog.Attr) slog.Attr {
+//
+// Without colors, it also keeps [tint] from dropping the end of a value: see [showRuneErrors].
+func sanitizeAttr(groups []string, a slog.Attr, noColor bool) slog.Attr {
 	var s string
 	switch a.Value.Kind() {
 	case slog.KindString:
@@ -158,13 +160,43 @@ func sanitizeAttr(groups []string, a slog.Attr) slog.Attr {
 	}
 
 	clean := escapes.Replace(s)
-	if len(groups) == 0 && a.Key == slog.MessageKey && strings.ContainsFunc(clean, needsQuoting) {
+	switch isMessage := len(groups) == 0 && a.Key == slog.MessageKey; {
+	case isMessage && strings.ContainsFunc(clean, needsQuoting):
 		clean = strconv.Quote(clean)
+	case !isMessage && noColor:
+		clean = showRuneErrors(clean)
 	}
 	if clean != s {
 		a.Value = slog.StringValue(clean)
 	}
 	return a
+}
+
+// showRuneErrors replaces whatever decodes as [utf8.RuneError] with printable text in Go's escape syntax: a byte
+// that isn't valid UTF-8 (e.g., `\xff`), and the replacement character itself (`\ufffd`). Without colors, [tint]
+// drops the rest of a value from the first of them, so untrusted input could hide what follows it in a record.
+//
+// After the next release of [tint] (the first one with its pull request 118), which keeps
+// the whole value: remove this function, and the noColor parameter of [sanitizeAttr].
+func showRuneErrors(s string) string {
+	if !strings.ContainsRune(s, utf8.RuneError) {
+		return s
+	}
+
+	var b strings.Builder
+	for i := 0; i < len(s); {
+		r, size := utf8.DecodeRuneInString(s[i:])
+		switch {
+		case r != utf8.RuneError:
+			b.WriteString(s[i : i+size])
+		case size == 1:
+			fmt.Fprintf(&b, `\x%02x`, s[i])
+		default:
+			b.WriteString(`\ufffd`)
+		}
+		i += size
+	}
+	return b.String()
 }
 
 // marshalText returns the text to check for the given value: the result of [encoding.TextMarshaler.MarshalText],

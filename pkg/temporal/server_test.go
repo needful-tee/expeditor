@@ -55,7 +55,7 @@ func sharedDevServer(t *testing.T) *testsuite.DevServer {
 	}
 
 	devServerOnce.Do(func() {
-		// Not [testing.T.Context] or [loggertest.New]: the server outlives the test that starts it.
+		// Not [testing.T.Context] or a logger of [testing.T.Output]: the server outlives the test that starts it.
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), devServerTimeout)
 		defer cancel()
 

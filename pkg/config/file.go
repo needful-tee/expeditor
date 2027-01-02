@@ -1,5 +1,3 @@
-// Package config parses the application's command-line flags,
-// and its configuration details from a TOML file.
 package config
 
 import (
