@@ -104,8 +104,8 @@ func TestInitSlogDefault(t *testing.T) {
 	}
 }
 
-// redirectOutput replaces [os.Stdout] and [os.Stderr] with files until the end of the test, and returns
-// functions that read what was written to them so far. It also restores the default loggers at that point.
+// redirectOutput replaces [os.Stdout] and [os.Stderr] with files until the end of the test, and returns functions that
+// read what was written to them so far. It also restores the default loggers at that point.
 func redirectOutput(t *testing.T) (stdout, stderr func() string) {
 	t.Helper()
 

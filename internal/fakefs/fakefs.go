@@ -1,13 +1,13 @@
-// Package fakefs provides file systems that fail on purpose,
-// to test conditions that are hard to reproduce with real files.
+// Package fakefs implements a file system that fails on purpose, to test conditions that are hard to reproduce with
+// real files.
 package fakefs
 
 import (
 	"io/fs"
 )
 
-// StatError returns a file system that opens the files of the given one, except
-// that [fs.File.Stat] fails with the given error on every file that it opens.
+// StatError returns a file system that opens the files of the given one, except that [fs.File.Stat] fails with the
+// given error on every file that it opens.
 func StatError(fsys fs.FS, err error) fs.FS {
 	return errFS{FS: fsys, statErr: err}
 }

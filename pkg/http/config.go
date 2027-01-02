@@ -9,12 +9,12 @@ import (
 	"needful-t.ee/expeditor/pkg/config"
 )
 
-// DefaultAddress is the default local TCP address for the HTTP webhook to listen on:
-// all the network interfaces, over IPv4 and IPv6, so it also works inside containers.
+// DefaultAddress is the default local TCP address for the HTTP webhook to listen on: all the network interfaces, over
+// IPv4 and IPv6, so it also works inside containers.
 const DefaultAddress = ":13737"
 
-// CheckConfig validates the configuration details which are relevant to this package.
-// It may set default values for missing fields, and return an error for invalid values.
+// CheckConfig validates the configuration details which are relevant to this package. It may set default values for
+// missing fields, and return an error for invalid values.
 func CheckConfig(cfg *config.Details) error {
 	if cfg.Webhook.Address == "" {
 		cfg.Webhook.Address = DefaultAddress

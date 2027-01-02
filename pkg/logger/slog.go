@@ -12,8 +12,8 @@ import (
 	"github.com/lmittmann/tint"
 )
 
-// InitSlogDefault initializes a new [slog.Logger] to act as the process's [slog.Default], based on
-// the given configuration flags. It drops the records that are less severe than the given level.
+// InitSlogDefault initializes a new [slog.Logger] to act as the process's [slog.Default], based on the given
+// configuration flags. It drops the records that are less severe than the given level.
 func InitSlogDefault(minLevel slog.Level, structured bool, info *debug.BuildInfo) {
 	var h slog.Handler
 	if structured {
@@ -44,8 +44,7 @@ func buildAttrs(info *debug.BuildInfo) []any {
 	return attrs
 }
 
-// ErrAttr returns an attribute with the key "err" for an error that
-// is only a message, not an error value, styled like [tint.Err].
+// ErrAttr returns an "err" attribute for an error message rather than an error value, styled like [tint.Err].
 func ErrAttr(err string) slog.Attr {
 	return tint.Attr(9, slog.String("err", err)) //nolint:sloglint // The only place that may use this key.
 }

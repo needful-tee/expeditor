@@ -6,10 +6,10 @@ import (
 	"time"
 )
 
-// serveLivez responds to basic liveness probes checking the webhook server. Once any API call to the
-// Temporal server has succeeded, it returns a 200 OK status with a text body containing the number of
-// milliseconds since the last successful call. Until then, it returns 503 Service Unavailable with an
-// empty body. This endpoint is intended to be lightweight and internal, for basic health checks.
+// serveLivez responds to basic liveness probes checking the webhook server. Once any API call to the Temporal server
+// has succeeded, it returns a 200 OK status with a text body containing the number of milliseconds since the last
+// successful call. Until then, it returns 503 Service Unavailable with an empty body. This endpoint is intended
+// to be lightweight and internal, for basic health checks.
 func (s *server) serveLivez(w http.ResponseWriter, _ *http.Request) { //nolint:unused // Required by [http.HandlerFunc].
 	lastCall := s.lastCall.Load()
 	if lastCall == nil {

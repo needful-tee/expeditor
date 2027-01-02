@@ -34,8 +34,8 @@ func TestServerServeLivez(t *testing.T) {
 	})
 }
 
-// TestServerServeReadyz checks which components the handler knows. Their checks
-// aren't implemented yet, so the status of a known component is 501 Not Implemented.
+// TestServerServeReadyz checks which components the handler knows. Their checks aren't implemented yet, so the status
+// of a known component is 501 Not Implemented.
 func TestServerServeReadyz(t *testing.T) {
 	t.Parallel()
 

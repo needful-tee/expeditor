@@ -30,11 +30,11 @@ const (
 
 var secret = []byte(os.Getenv("EXPO_GITHUB_WEBHOOK_SECRET"))
 
-// DispatchWebhookEvent starts Temporal workflows to handle incoming events, after verifying their
-// signature header. The content type header has already been validated prior to calling this function.
+// DispatchWebhookEvent starts Temporal workflows to handle incoming events, after verifying their signature header.
+// The content type header has already been validated prior to calling this function.
 //
-// This function returns as soon as the workflow has been scheduled, it does not wait for it to complete. It returns
-// to the third-party caller an HTTP status code that indicates the results of the verification and dispatching.
+// This function returns as soon as the workflow has been scheduled, it does not wait for it to complete. It returns to
+// the third-party caller an HTTP status code that indicates the results of the verification and dispatching.
 // Dispatching is idempotent, since our Temporal workflow ID is based on the GitHub event's delivery ID.
 func DispatchWebhookEvent(ctx context.Context, h http.Header, payload []byte) int {
 	l := logger.FromContext(ctx)
@@ -71,9 +71,9 @@ func DispatchWebhookEvent(ctx context.Context, h http.Header, payload []byte) in
 	return http.StatusNotImplemented // Actual Temporal logic not implemented yet.
 }
 
-// VerifySignature implements https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries
-// and https://support.atlassian.com/bitbucket-cloud/docs/manage-webhooks/#Validating-webhook-deliveries.
-// Note that writing to the hash can never fail, based on the behavior of https://pkg.go.dev/hash#Hash.
+// VerifySignature implements https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries and
+// https://support.atlassian.com/bitbucket-cloud/docs/manage-webhooks/#Validating-webhook-deliveries. Note that writing
+// to the hash can never fail, based on the behavior of https://pkg.go.dev/hash#Hash.
 func VerifySignature(key, payload, got []byte) bool {
 	mac := hmac.New(sha256.New, key)
 	_, _ = mac.Write(payload)
@@ -82,8 +82,8 @@ func VerifySignature(key, payload, got []byte) bool {
 	return hmac.Equal([]byte(want), got)
 }
 
-// extractJSON returns the JSON payload of an event that GitHub sent as a URL-encoded web form.
-// See https://docs.github.com/en/webhooks/using-webhooks/creating-webhooks#creating-a-repository-webhook.
+// extractJSON returns the JSON payload of an event that GitHub sent as a URL-encoded web form. See
+// https://docs.github.com/en/webhooks/using-webhooks/creating-webhooks#creating-a-repository-webhook.
 func extractJSON(body []byte) ([]byte, error) {
 	form, err := url.ParseQuery(string(body))
 	if err != nil {

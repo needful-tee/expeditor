@@ -106,8 +106,8 @@ func TestStartWorker(t *testing.T) {
 	}
 }
 
-// TestStartWorkerStopsWithContext checks that the worker stops by itself as soon as its context is done,
-// without a call to Stop, and that its connection to Temporal stays open until that call, which then closes it.
+// TestStartWorkerStopsWithContext checks that the worker stops by itself as soon as its context is done, without a
+// call to Stop, and that its connection to Temporal stays open until that call, which then closes it.
 func TestStartWorkerStopsWithContext(t *testing.T) {
 	t.Parallel()
 	srv := sharedDevServer(t)
@@ -226,8 +226,8 @@ func TestStartWorkerStartError(t *testing.T) {
 	}
 }
 
-// logWatcher is a [slog.Handler] that closes a channel the first time it handles a record with
-// a specific message. Other than that, it passes everything on to the handler that it wraps.
+// logWatcher is a [slog.Handler] that closes a channel the first time it handles a record with a specific message.
+// Other than that, it passes everything on to the handler that it wraps.
 type logWatcher struct {
 	slog.Handler
 

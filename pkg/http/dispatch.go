@@ -19,8 +19,8 @@ import (
 )
 
 const (
-	// Based on https://docs.temporal.io/troubleshooting/blob-size-limit-error,
-	// despite https://docs.github.com/en/webhooks/webhook-events-and-payloads#payload-cap.
+	// Based on https://docs.temporal.io/troubleshooting/blob-size-limit-error, despite
+	// https://docs.github.com/en/webhooks/webhook-events-and-payloads#payload-cap.
 	maxPayloadSize = 2_000_000 // 2 MB (2 MiB - 94.9 KiB).
 
 	mimeTypeJSON    = "application/json"

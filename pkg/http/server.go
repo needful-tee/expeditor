@@ -31,18 +31,18 @@ const (
 	ShutdownTimeout = 5 * time.Second
 )
 
-// server represents an HTTP server configured to receive asynchronous third-party event notifications,
-// and dispatch them to a configured Temporal worker that implements workflows and activities for the business
-// logic. It also handles interactive OAuth 2 "Authorization Code" flows, and responds to health-check probes.
+// server represents an HTTP server configured to receive asynchronous third-party event notifications, and dispatch
+// them to a configured Temporal worker that implements workflows and activities for the business logic. It also
+// handles interactive OAuth 2 "Authorization Code" flows, and responds to health-check probes.
 type server struct {
 	http.Server
 
 	temporal client.Client
 
-	// The time of the last successful API call to the Temporal server, or nil before the first one. It comes
-	// from [time.Now], so that the time since then is measured with the monotonic clock, which changes to the
-	// system's clock don't affect. For now, only the health check in [server.run] sets it. In the future,
-	// every successful dispatch of an event to Temporal will update it too. See [server.serveLivez].
+	// The time of the last successful API call to the Temporal server, or nil before the first one. It comes from
+	// [time.Now], so that the time since then is measured with the monotonic clock, which changes to the system's
+	// clock don't affect. For now, only the health check in [server.run] sets it. In the future, every successful
+	// dispatch of an event to Temporal will update it too. See [server.serveLivez].
 	lastCall atomic.Pointer[time.Time]
 }
 
@@ -94,8 +94,8 @@ func newServer(cfg *config.Details, tc client.Client, l *slog.Logger) (*server, 
 	}, nil
 }
 
-// listen announces on the given local TCP address. The server doesn't accept connections yet.
-// The given context is used only while starting the server, not to control its entire lifecycle.
+// listen announces on the given local TCP address. The server doesn't accept connections yet. The given context is
+// used only while starting the server, not to control its entire lifecycle.
 func listen(ctx context.Context, addr string) (net.Listener, error) {
 	// Listening on an address that needs no name resolution succeeds even when the context is already done.
 	if ctx.Err() != nil {
@@ -109,10 +109,9 @@ func listen(ctx context.Context, addr string) (net.Listener, error) {
 	return ln, nil
 }
 
-// run serves incoming HTTP requests on the given listener (HTTP/1.1, and also HTTP/2 when
-// TLS or h2c is configured), until the given context is done or the server stops by itself.
-// In both cases it shuts down the server, with a grace period for in-flight requests, and
-// waits. It returns the error that stopped the server, or nil after a requested shutdown.
+// run serves incoming HTTP requests on the given listener (HTTP/1.1, and HTTP/2 when TLS or h2c is configured), until
+// the given context is done or the server stops by itself. Either way it shuts down the server, with a grace period
+// for in-flight requests, and waits. It returns the error that stopped the server, or nil after a shutdown request.
 func (s *server) run(ctx context.Context, ln net.Listener) error {
 	l := logger.FromContext(ctx)
 	l.Info("HTTP webhook is ready to receive events", slog.String("tcp_addr", ln.Addr().String()))
