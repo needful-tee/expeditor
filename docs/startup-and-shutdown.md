@@ -37,7 +37,7 @@ flowchart TD
     webhook --> running([Running])
 ```
 
-1. **Initializations before logging:** Go build info, CLI flags, the [TOML configuration file](./config/README.md), and the secrets in [environment variables](./config/env-vars.md) (which aren't validated yet). Errors go to STDERR as plain text (`Error: ...`), and the process exits with status 1, or with status 2 for bad flags or stray arguments.
+1. **Initializations before logging:** Go build info, CLI flags, and the [TOML configuration file](./config/README.md). The secrets in [environment variables](./config/env-vars.md) are read even earlier, when the program loads and before `main` runs, and they aren't validated yet. Errors go to STDERR as plain text (`Error: ...`), and the process exits with status 1, or with status 2 for bad flags or stray arguments.
 2. **Logging initialization:** from here on, errors are log records, so they honor the `--quiet`, `--verbose`, and `--json` CLI flags, as well as the `NO_COLOR` environment variable.
 3. **Signals:** the first SIGINT or SIGTERM cancels the root context. Every later step observes that context.
 4. **Temporal worker (`temporal.StartWorker`):** connects to the Temporal server, starts the worker, and returns. It doesn't retry: if the server is unreachable, the process exits with status 1, and its supervisor is expected to restart it.

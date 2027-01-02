@@ -26,6 +26,9 @@ const (
 	providerSlack     = "slack"
 	providerGitHub    = "github"
 	providerBitbucket = "bitbucket"
+
+	mimeTypeJSON    = "application/json"
+	mimeTypeWebForm = "application/x-www-form-urlencoded"
 )
 
 var dispatchHandlers = map[string]func(context.Context, http.Header, []byte) int{
@@ -33,6 +36,8 @@ var dispatchHandlers = map[string]func(context.Context, http.Header, []byte) int
 	providerGitHub:    github.DispatchWebhookEvent,
 	providerSlack:     slack.DispatchWebhookEvent,
 }
+
+var webFormSupport = map[string]bool{providerGitHub: true, providerSlack: true}
 
 func (s *server) serveDispatcher(w http.ResponseWriter, r *http.Request) {
 	l := logger.FromContext(r.Context())
@@ -51,7 +56,7 @@ func (s *server) serveDispatcher(w http.ResponseWriter, r *http.Request) {
 		warnWithExtraAttrs(l.With(tint.Err(err)), r, "ignoring incoming HTTP request: invalid content type")
 		w.WriteHeader(http.StatusUnsupportedMediaType)
 		return
-	case mimeType != "application/json" && (mimeType != "application/x-www-form-urlencoded" || provider == providerBitbucket):
+	case mimeType != mimeTypeJSON && (mimeType != mimeTypeWebForm || !webFormSupport[provider]):
 		warnWithExtraAttrs(l, r, "ignoring incoming HTTP request: unsupported content type")
 		w.WriteHeader(http.StatusUnsupportedMediaType)
 		return
@@ -78,7 +83,14 @@ func (s *server) serveDispatcher(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Dispatch the event (i.e. start a Temporal workflow), if it's valid, based on its provider and type.
-	l = l.With(slog.String("connection", "webhook"), slog.String("provider", provider))
+	l = l.With(
+		slog.String("connection", "webhook"),
+		slog.String("provider", provider),
+		slog.String("remote_addr", r.RemoteAddr),
+	)
+	// The event was received in whole, so a client that disconnects now must not stop its dispatching: this
+	// context drops the request's cancellation. It also drops the server's shutdown signal and any deadline, so
+	// the call to Temporal will need a timeout of its own, or it could hold a shutdown for its whole grace period.
 	ctx := logger.WithContext(context.WithoutCancel(r.Context()), l)
 	w.WriteHeader(dispatch(ctx, r.Header, body))
 }

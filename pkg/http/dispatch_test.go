@@ -312,8 +312,8 @@ func TestServerServeDispatcher(t *testing.T) {
 
 // TestServerServeDispatcherContext checks the context that the handler passes to the function of a provider.
 // A client that disconnects cancels the context of its request, which must not stop the dispatching of an
-// event that the handler already received in whole. The logger in the context identifies the provider,
-// because the records of the provider's package don't.
+// event that the handler already received in whole. The logger in the context identifies the provider
+// and the sender, because the records of the provider's package don't.
 func TestServerServeDispatcherContext(t *testing.T) {
 	t.Parallel()
 
@@ -341,7 +341,9 @@ func TestServerServeDispatcherContext(t *testing.T) {
 	if err := json.Unmarshal(logs.Bytes(), &record); err != nil {
 		t.Fatalf("failed to decode the log record %q: %v", logs.String(), err)
 	}
-	for attr, want := range map[string]string{"connection": "webhook", "provider": "github"} {
+	// The remote address is the one that [httptest.NewRequestWithContext] gives every request.
+	want := map[string]string{"connection": "webhook", "provider": "github", "remote_addr": "192.0.2.1:1234"}
+	for attr, want := range want {
 		if got := record[attr]; got != want {
 			t.Errorf("log record attribute %q = %v, want %q", attr, got, want)
 		}

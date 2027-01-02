@@ -81,7 +81,7 @@ Rules for code that takes part in these flows:
 
 ## Event Webhooks
 
-- `serveDispatcher` (in `pkg/http`) checks what all providers have in common (the provider in the URL path, the content type, and the body's size), and passes the headers and the whole body to the provider's `DispatchWebhookEvent`, which returns the HTTP status of the response. A new provider needs its own package, an entry in `dispatchHandlers`, and a case in `serveReadyz` (which has its own list of components).
+- `serveDispatcher` (in `pkg/http`) checks what all providers have in common (the provider in the URL path, the content type, and the body's size), and passes the headers and the whole body to the provider's `DispatchWebhookEvent`, which returns the HTTP status of the response. A new provider needs its own package, an entry in `dispatchHandlers` (and in `webFormSupport`, if it also sends web forms), and a case in `serveReadyz` (which has its own list of components).
 - All providers send JSON. GitHub and Slack may also send web forms, Bitbucket doesn't.
 - Providers sign the body as they send it. Verify the signature first, and only then parse or decode the body (e.g., GitHub's web forms).
 - A signature covers the body, not the headers: header values are untrusted even in a notification with a valid signature.
@@ -131,7 +131,7 @@ Claude Code gets these skills from the vendors' plugins, which prefix the names 
 ## Known Temporary Gaps
 
 - The connection to the Temporal server has no TLS and no authentication, so it can't use Temporal Cloud.
-- [`docs/setup`](./docs/setup/README.md) describes the target Slack setup, ahead of the code: of the `EXPO_SLACK_*` environment variables `expo` reads only `EXPO_SLACK_SIGNING_SECRET`, it has no OAuth flow, and it doesn't answer Slack's `url_verification` event.
+- [`docs/setup`](./docs/setup/README.md) describes the target Slack setup, ahead of the code: of the `EXPO_SLACK_*` environment variables `expo` reads only `EXPO_SLACK_SIGNING_SECRET`, it has no OAuth flow, and it doesn't answer Slack's `url_verification` event. Token rotation is planned for the OAuth mode, but its guide's manifest doesn't enable it yet.
 - There are no setup guides for Bitbucket and GitHub yet, so no user-facing page mentions `EXPO_BITBUCKET_WEBHOOK_SECRET` and `EXPO_GITHUB_WEBHOOK_SECRET`.
 - Incoming event notifications are verified and then dropped: they are not dispatched, and the response to an authentic one is 501 Not Implemented.
 - Nothing checks at startup that the webhook secrets are set: a provider whose secret isn't set responds to every notification with 503 Service Unavailable.
